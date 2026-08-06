@@ -92,6 +92,28 @@ The 55 must-have constraints live in an external file (`MEMORY_CONSTRAINTS.txt`)
 
 This achieves **94% constraint coverage** in the summary — the LLM handles 94% correctly, and the mechanical guard catches the remaining 6%. Combined, zero constraints are lost.
 
+### Layer 2b (2026-08): Indexed Summary — the summary must be a table of contents, not an answer
+
+After a month in production, we measured the read-into-full-memory rate of this design: **0.016%** (4 real `memory(read)` calls across 24,579 agent turns). Root cause: the LLM summary was written like an *answer* — it contained the actual facts (emails, decision details, config values). The agent consumed the summary directly and never needed to open the full MEMORY.md. Progressive disclosure had silently collapsed back into "full disclosure of a smaller file."
+
+**Fix: rewrite the summary as an index.** Every entry becomes one line — `category | topic | one-line pointer` — that says *what exists*, never *what it is*:
+
+```
+## user preferences
+- authorization | "act only after explicit go-ahead; opinion ≠ authorization" | query: authorization
+- verification | "mechanical verification of numbers; fabrication fatal" | query: verify
+```
+
+Three rules enforced in the generation prompt:
+
+1. **No answer-grade detail.** Emails, numbers, decision contents, credentials, config values, personal names → replace with "see original (read query=...)".
+2. **Every index line carries 2-4 query keywords** so `memory(read, query=...)` retrieves exactly that entry.
+3. **The injection header states the retrieval priority**: index first → `memory(read)` for details → `session_search` only if read misses. Never skip read.
+
+The Governance Decay Guard is unchanged — it still greps the must-have constraint keys and appends missing ones. The index format only changes what the LLM writes, not what the guard enforces. The 24h freshness window and fail-open fallback also stay.
+
+**Key insight**: for progressive disclosure to actually work, the summary must be *unsatisfying* — informative enough to route, too thin to answer. An answer-grade summary is a silent regression the guard cannot see.
+
 ### Layer 3: USER.md — YAML Constraint Validation
 
 Same pattern, different enforcement mechanism. `USER_CONSTRAINTS.yaml` defines 38 required fields. The guard validates the summary against this schema on every injection.
