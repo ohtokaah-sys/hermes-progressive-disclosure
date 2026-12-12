@@ -1,0 +1,104 @@
+diff --git a/agent/prompt_builder.py b/agent/prompt_builder.py
+index abb70b543..2820525d2 100644
+--- a/agent/prompt_builder.py
++++ b/agent/prompt_builder.py
+@@ -1801,9 +1801,17 @@ def load_soul_md(context_length: Optional[int] = None) -> Optional[str]:
+     except Exception as e:
+         logger.debug("Could not ensure HERMES_HOME before loading SOUL.md: %s", e)
+ 
+-    soul_path = get_hermes_home() / "SOUL.md"
++    # Try compressed version first, fall back to full version
++    soul_path = get_hermes_home() / "memories" / "SOUL.md"
+     if not soul_path.exists():
+-        return None
++        soul_path = get_hermes_home() / "SOUL.md"
++        if not soul_path.exists():
++            return None
++        logger.warning(
++            "Compressed SOUL.md not found at %s, falling back to full SOUL.md (%d bytes)",
++            get_hermes_home() / "memories" / "SOUL.md",
++            soul_path.stat().st_size,
++        )
+     try:
+         content = soul_path.read_text(encoding="utf-8").strip()
+         if not content:
+diff --git a/agent/system_prompt.py b/agent/system_prompt.py
+index ec13dfe4e..c294d7a77 100644
+--- a/agent/system_prompt.py
++++ b/agent/system_prompt.py
+@@ -176,7 +176,7 @@ def build_system_prompt_parts(agent: Any, system_message: Optional[str] = None)
+     # ── Stable tier ────────────────────────────────────────────────
+     stable_parts: List[str] = []
+ 
+-    # P1-6 身份锚前移：USER.md 注入到 SOUL.md 之前，让 Agent 先知道"我是谁/在跟谁说话"
++    # Inject user profile before agent identity in system prompt
+     # 再加载行为规则。在深度绑定的 1:1 场景下，规则的适用性和优先级取决于用户身份。
+     if agent._memory_store and agent._user_profile_enabled:
+         user_block = agent._memory_store.format_for_system_prompt("user")
+diff --git a/tools/memory_tool.py b/tools/memory_tool.py
+index 7cd4db4ce..c36e3b824 100644
+--- a/tools/memory_tool.py
++++ b/tools/memory_tool.py
+@@ -33,7 +33,7 @@ from pathlib import Path
+ from hermes_constants import get_hermes_home
+ from typing import Dict, Any, List, Optional
+ 
+-import yaml  # USER_CONSTRAINTS.yaml 解析（渐进式披露 Phase 2）
++import yaml  # constraint validation
+ 
+ from utils import atomic_replace
+ 
+@@ -206,7 +206,7 @@ class MemoryStore:
+             "user": self._render_block("user", sanitized_user),
+         }
+ 
+-        # MEMORY_SUMMARY.md 优先注入：摘要存在且在 24h 内 → 用 ~5K 替代 ~100K 全量
++        # Prefer summary file if recent (within 24h)
+         self._summary_snapshot_mtime = 0.0
+         self._user_summary_snapshot_mtime = 0.0
+         self._memory_guard_mtime = 0.0  # YAML constraint guard application timestamp
+@@ -222,8 +222,8 @@ class MemoryStore:
+                 self._system_prompt_snapshot["memory"] = f"{separator}\n{header}\n{separator}\n{summary_text}"
+                 self._summary_snapshot_mtime = summary_path.stat().st_mtime
+ 
+-        # USER_SUMMARY.md 优先注入：摘要存在且在 24h 内 → 用 ~1K 替代 ~77K 全量
+-        # 与 MEMORY 摘要重定向对称设计（Phase 2 USER 渐进式披露）
++        # Prefer user summary if recent (within 24h)
++        # Symmetric with memory summary redirection
+         user_summary_path = mem_dir / "USER_SUMMARY.md"
+         if user_summary_path.exists():
+             import time
+@@ -509,7 +509,7 @@ class MemoryStore:
+             "## 用户偏好与铁律\n"
+             "## 已知陷阱与避坑\n"
+             "## 环境与配置要点\n\n"
+-            "> ⚠️ 此摘要为 MEMORY.md 的压缩版（< 5KB）。需要完整信息请用 session_search。"
++            "> ⚠️ This is a compressed summary. Use session_search for full content."
+         )
+ 
+         payload = _json.dumps({
+@@ -614,7 +614,7 @@ class MemoryStore:
+             + user_text
+             + "\n\n"
+             "按以下格式输出（不要加额外说明，不要用代码块包裹）：\n"
+-            "# USER.md 摘要 — 渐进式披露\n\n"
++            "# USER.md Summary\n\n"
+             "> 完整 USER.md 通过 memory(action='read', target='user') 获取。\n"
+             "> 以下核心偏好按 8 组排列。完整约束见 USER_CONSTRAINTS.yaml。\n\n"
+             "## 行为底线\n"
+@@ -1666,10 +1666,7 @@ registry.register(
+ 
+ 
+ 
+-# @hermes:patch 2026-07-09 | session:20260708_163027_07d2a3c3
+-
+-
+-# ── Phase 5b: Source-graded memory meta ──
++# Source-graded memory meta
+ 
+ def _update_memory_meta(content: str, source: str = None):
+     """Write entry hash + source to memory_meta.json. External to MEMORY.md."""
+@@ -1694,3 +1691,4 @@ def _update_memory_meta(content: str, source: str = None):
+     }
+     with open(meta_path, "w") as f:
+         json.dump(meta, f, indent=2, ensure_ascii=False)

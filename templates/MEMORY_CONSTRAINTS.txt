@@ -1,0 +1,34 @@
+# MEMORY_CONSTRAINTS.txt — Must-Have Entries for Governance Decay Guard
+# 
+# After every LLM-generated MEMORY_SUMMARY.md, a mechanical grep checks
+# all keys in this file exist in the summary. Missing ones are appended.
+#
+# Add one constraint per line. Format: key | minimum pattern to grep for.
+
+Rule 0B | queue interception
+Rule 0D | skill gate
+Rule 0E | brake design
+Rule 0F | alignment anchor
+Rule 0G | orphan scan
+Rule 0H | async task memory
+Rule 2 | time validation
+Rule 3 | source verification
+Rule 4 | cost estimate
+Rule 5 | verification output
+Rule 6 | web search default
+Rule 7 | time commitment
+Rule 8 | profile priority
+Rule 9 | closed loop
+Rule 10 | file vectorization
+Rule 13 | backup protection
+Rule 14 | credential safety
+Rule 15 | skill design gate
+Rule 16 | media send gate
+Rule 17 | pre-flight check
+§1 | single host
+§2 | SSD only
+MEMORY_CONSTRAINTS.txt | this file
+Governance Decay Guard | mechanical guard
+P009 | injection redirect
+P041 | hook dedup
+P042 | per-/new refresh
