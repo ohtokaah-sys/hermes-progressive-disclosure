@@ -83,12 +83,12 @@ WRITE-TIME (plugin hook)              READ-TIME (memory_tool.py)
 │ 3. Regenerate summary │              │ 3. Append missing     │
 │    via DS V3          │              │    constraints        │
 │ 4. Append guard block │              │ 4. Inject             │
-│    (55 must-have      │              │                       │
+│    (must-have         │              │                       │
 │     constraints)      │              │                       │
 └──────────────────────┘              └──────────────────────┘
 ```
 
-The 55 must-have constraints live in an external file (`MEMORY_CONSTRAINTS.txt`). After every LLM summary generation, a mechanical grep checks all 55 keys exist. Missing ones are appended.
+The must-have constraints live in `templates/MEMORY_CONSTRAINTS.txt` in this repository — **25 keys in the public subset**; the private deployment carries 55. After every LLM summary generation a mechanical grep checks that every key in that file exists in the summary. Missing ones are appended.
 
 This achieves **94% constraint coverage** in the summary — the LLM handles 94% correctly, and the mechanical guard catches the remaining 6%. Combined, zero constraints are lost.
 
@@ -215,7 +215,7 @@ Create a constraints file listing every rule/constraint that MUST survive compre
 | `guards/check_cron_doc.sh` | Mechanical guard: cron list vs docs cross-check |
 | `guards/check_plugin_stars.sh` | Mechanical guard: plugin enablement markers |
 | `templates/MEMORY_CONSTRAINTS.txt` | Constraints that must survive compaction |
-| `examples/SOUL-compressed.md` | Real compacted SOUL instance (239KB → 34KB) |
+| `examples/SOUL-compressed.md` | Structure example of a compacted SOUL (skeleton, 2.5KB; the real instance, 239KB → 34KB, is not published) |
 
 Runtime files (`agent/prompt_builder.py`, `tools/memory_tool.py`, `cron/scheduler.py`, `soul_change_detector.sh`) belong to the upstream code and a private deployment; they are not part of this repository. This repo ships patches, guards and templates only.
 
@@ -341,12 +341,11 @@ WRITE-TIME（写入时，插件 hook）       READ-TIME（读取时，memory_too
 │ 2. Hook 触发          │              │ 2. grep 扫描 YAML 键  │
 │ 3. DS V3 重新生成摘要  │              │ 3. 追加缺失约束        │
 │ 4. 追加 Guard 约束块   │              │ 4. 注入                │
-│    (55 条必须保留的    │              │                        │
-│     约束)             │              │                        │
+│    (25/55 条约束)     │              │                        │
 └──────────────────────┘              └──────────────────────┘
 ```
 
-55 条必须保留的约束存储在外部文件 `MEMORY_CONSTRAINTS.txt` 中。每次 LLM 生成摘要后，机械 grep 检查全部 55 个键是否存在，缺失的直接追加。
+必须保留的约束列在 `templates/MEMORY_CONSTRAINTS.txt`：**公开子集 25 个键**，私有部署 55 个。每次 LLM 生成摘要后，机械 grep 检查该文件里的每个键是否存在，缺失的直接追加。
 
 实现了 **94% 的约束覆盖率**——LLM 正确处理 94%，机械 Guard 兜底剩余 6%。两者合力，零丢失。
 
@@ -437,16 +436,18 @@ wc -c ~/.hermes/SOUL.md ~/.hermes/memories/MEMORY.md ~/.hermes/memories/USER.md
 
 ---
 
-## 本次发布包含的文件
+## 本次发布的文件
 
 | 路径 | 用途 |
 |------|------|
-| `agent/prompt_builder.py` | SOUL.md 优先路径注入 |
-| `tools/memory_tool.py` | MEMORY + USER 摘要注入 + Guard |
-| `agent/system_prompt.py` | 系统提示组装顺序 |
-| `cron/scheduler.py` | Cron post-hook 摘要重新生成 |
+| `src/progressive-disclosure.patch` | 分层注入 + 逐轮检索（对上游打补丁） |
+| `src/memory-summary-indexed-prompt.patch` | 摘要提示词索引化重写 |
+| `tools/run_tests.py` | 回归脚本执行器（`make test` 的唯一入口） |
+| `templates/MEMORY_CONSTRAINTS.txt` | 必须存活过压缩的约束键（公开子集 25 条） |
+| `examples/SOUL-compressed.md` | 压缩后 SOUL 的**结构示例**（骨架，2.5KB，非真实实例） |
 
-辅助文件（约束清单、Guard 脚本）在 `references/` 目录。
+运行时文件（`agent/prompt_builder.py`、`tools/memory_tool.py`、`agent/system_prompt.py`、
+`cron/scheduler.py`）属于上游代码与私有部署，**不在本仓库**；本仓只发补丁、守卫与模板。
 
 ---
 
