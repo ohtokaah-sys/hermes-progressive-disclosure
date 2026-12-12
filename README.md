@@ -202,6 +202,10 @@ Create a constraints file listing every rule/constraint that MUST survive compre
 
 ---
 
+## Related: capability forest
+
+46 capabilities, each with judgement criteria, failure modes, portability notes and evidence anchors (desensitized public subset): [hermes-capability-forest](https://github.com/ohtokaah-sys/hermes-capability-forest).
+
 ## Files in This Release
 
 | Path | Purpose |
