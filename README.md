@@ -5,9 +5,9 @@
 > **Stateless compression doesn't work for agent constitutions. Here's what does.**
 
 > **公开边界 · Public scope**
-> 公开：压缩方法论、分层注入补丁、约束清单模板与 grep 类守卫写法、每条数字的口径与日期。
+> 公开：压缩方法论、分层注入补丁、约束清单模板与 grep/API 两类守卫写法、每条数字的口径与日期。
 > 不公开：运行时 Agent 源码（prompt 装配 / 记忆工具 / 调度器）、真实 SOUL/MEMORY/USER 全文、私有约束集（55 条，公开子集 25 条）、宿主配置与凭据。
-> 可复现：`templates/MEMORY_CONSTRAINTS.txt`（25 个键）可直接套用；`src/` 两个补丁可对照上游阅读；`guards/` 两个 grep 类守卫给的是写法样例。
+> 可复现：`templates/MEMORY_CONSTRAINTS.txt`（25 个键）可直接套用；`src/` 两个补丁可对照上游阅读；`guards/` 两个守卫（`check_cron_doc.sh`：grep+comm 的 cron 清单一致性闸；`check_plugin_stars.sh`：`gh api`+jq 的公开仓监控）给的是写法样例。
 > 不可复现：约束存活检查的脚本未随仓发布（正文只给判据）；239KB→34KB、日均 ¥33、24,579 轮次 0.016% 读取率都依赖私有宪法与单机账目。
 >
 > 术语：[docs/GLOSSARY.md](docs/GLOSSARY.md)（14 词）｜ 与 NeMo Guardrails / Portkey / Preloop / OpenClaw 的边界：[docs/COMPARISON.md](docs/COMPARISON.md)

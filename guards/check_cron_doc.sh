@@ -28,6 +28,9 @@ for j in jobs:
 # 跳过已标记为移除/过时/废弃/删除的行
 grep -vE '❌已移除|已移除|已过时|已废弃|已删除' "$DOC_FILE" | grep -oP '(`[a-f0-9]{12}`|\|\s*[a-f0-9]{12})' | sed 's/`//g; s/|\s*//g' | sort -u > "$TMPDIR/doc_ids.txt"
 
+# ── 初始化判定标志（必须早于任何可能置 1 的分支）──
+has_issue=0
+
 # ── 格式校验：检查是否有非反引号格式的ID ──
 naked_ids=$(grep -vE '❌已移除|已移除|已过时|已废弃|已删除' "$DOC_FILE" | grep -oP '\|\s*\K[a-f0-9]{12}' 2>/dev/null || true)
 if [ -n "$naked_ids" ]; then
@@ -40,7 +43,6 @@ fi
 comm -23 "$TMPDIR/job_ids.txt" "$TMPDIR/doc_ids.txt" > "$TMPDIR/missing.txt" 2>/dev/null || true
 comm -13 "$TMPDIR/job_ids.txt" "$TMPDIR/doc_ids.txt" > "$TMPDIR/zombie.txt" 2>/dev/null || true
 
-has_issue=0
 missing_count=$(wc -l < "$TMPDIR/missing.txt" 2>/dev/null || echo 0)
 zombie_count=$(wc -l < "$TMPDIR/zombie.txt" 2>/dev/null || echo 0)
 
