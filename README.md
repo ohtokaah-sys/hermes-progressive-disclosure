@@ -224,8 +224,13 @@ Create a constraints file listing every rule/constraint that MUST survive compre
 | `guards/check_plugin_stars.sh` | Mechanical guard: plugin enablement markers |
 | `templates/MEMORY_CONSTRAINTS.txt` | Constraints that must survive compaction |
 | `examples/SOUL-compressed.md` | Structure example of a compacted SOUL (skeleton, 2.5KB; the real instance, 239KB → 34KB, is not published) |
+| `docs/GLOSSARY.md` | 14 terms used across these repos, each pinned to one meaning |
+| `docs/COMPARISON.md` | Where this sits vs NeMo Guardrails / Portkey / Preloop / OpenClaw — and when not to use this repo |
+| `tools/check_citations.py` + `tools/citations.tsv` | Both directions: registered rows must contain the claimed text; citations in docs that are not registered fail by default (`--warn-unregistered` downgrades) |
+| `ADOPTION.md` | Adoption matrix (desensitized; cells without evidence say 待补充, never a guess) |
+| `Makefile` | `make ci` (= `make check`) — runs the citation check and the release-files check |
 
-Runtime files (`agent/prompt_builder.py`, `tools/memory_tool.py`, `cron/scheduler.py`, `soul_change_detector.sh`) belong to the upstream code and a private deployment; they are not part of this repository. This repo ships patches, guards and templates only.
+Runtime files (`agent/prompt_builder.py`, `tools/memory_tool.py`, `cron/scheduler.py`, `soul_change_detector.sh`) belong to the upstream code and a private deployment; they are not part of this repository. This repo ships patches, guards, templates, docs, check tools and an adoption note — nothing else.
 
 ---
 
@@ -456,12 +461,17 @@ wc -c ~/.hermes/SOUL.md ~/.hermes/memories/MEMORY.md ~/.hermes/memories/USER.md
 |------|------|
 | `src/progressive-disclosure.patch` | 分层注入 + 逐轮检索（对上游打补丁） |
 | `src/memory-summary-indexed-prompt.patch` | 摘要提示词索引化重写 |
-| （未包含）回归执行器 | 原 `tools/run_tests.py` 与 `Makefile` **未随本发布提供**；正文描述的用例需自备 runner |
+| （未包含）回归执行器 | 原 `tools/run_tests.py` 与**私有回归** Makefile 未随本发布提供；正文描述的用例需自备 runner。仓根 `Makefile` 不是那个回归文件——它是本仓的检查入口（见本节末两行） |
 | `templates/MEMORY_CONSTRAINTS.txt` | 必须存活过压缩的约束键（公开子集 25 条） |
 | `examples/SOUL-compressed.md` | 压缩后 SOUL 的**结构示例**（骨架，2.5KB，非真实实例） |
+| `docs/GLOSSARY.md` | 14 个跨仓术语，一词一义 |
+| `docs/COMPARISON.md` | 与 NeMo Guardrails / Portkey / Preloop / OpenClaw 的分层位置，以及「什么情况下不该用本仓」 |
+| `tools/check_citations.py` + `tools/citations.tsv` | 双向核对：登记行是否真含声称内容；文档里未登记的引用默认判红（`--warn-unregistered` 可降级） |
+| `Makefile` | 检查入口：`make ci`（= `make check`）跑引用核对 + 发布文件表核对；`make list` 列出登记条目 |
+| `ADOPTION.md` | 采用矩阵（脱敏；无证据的格子写「待补充」，不填估算值） |
 
 运行时文件（`agent/prompt_builder.py`、`tools/memory_tool.py`、`agent/system_prompt.py`、
-`cron/scheduler.py`）属于上游代码与私有部署，**不在本仓库**；本仓只发补丁、守卫与模板。
+`cron/scheduler.py`）属于上游代码与私有部署，**不在本仓库**；本仓只发补丁、守卫、模板、文档、检查脚本与采用说明，别的都不发。
 
 ---
 
