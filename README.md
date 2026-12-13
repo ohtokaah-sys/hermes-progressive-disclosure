@@ -124,7 +124,7 @@ The Governance Decay Guard is unchanged — it still greps the must-have constra
 
 ### Layer 3: USER.md — YAML Constraint Validation
 
-Same pattern, different enforcement mechanism. `USER_CONSTRAINTS.yaml` defines 38 required fields. The guard validates the summary against this schema on every injection.
+Same pattern, different enforcement mechanism. `USER_CONSTRAINTS.yaml` lists the constraint entries that must survive compression (43 entries in the private deployment as of 2026-12-13); at injection time a guard appends any entry missing from the summary. Neither the yaml nor the guard ships in this release.
 
 All summaries have a 24-hour freshness window. If stale, the full version is injected instead — the system **fails open**, never silently degrading.
 
@@ -370,7 +370,7 @@ WRITE-TIME（写入时，插件 hook）       READ-TIME（读取时，memory_too
 
 ### 第三层：USER.md — YAML 约束校验
 
-同样的模式，不同的执法机制。`USER_CONSTRAINTS.yaml` 定义 38 个必填字段，Guard 在每次注入时校验摘要是否覆盖全部字段。
+同样的模式，不同的执法机制。`USER_CONSTRAINTS.yaml` 列出必须存活过压缩的约束条目（私有部署当前 43 条，2026-12-13）；注入时 Guard 把摘要里缺失的条目追加回去。该 yaml 与 Guard 均不随本发布提供。
 
 所有摘要都有 24 小时新鲜度窗口。过期自动回退全量版——系统 **fail open**，绝不悄悄降级。
 

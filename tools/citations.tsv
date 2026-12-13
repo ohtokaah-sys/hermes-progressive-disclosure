@@ -4,7 +4,7 @@
 README.md	26	239KB
 README.md	164	239KB
 README.md	99	25 keys in the public subset
-README.md	127	38 required fields
+README.md	127	constraint entries that must survive compression
 README.md	156	cached system prompt prefix
 README.md	105	0.016%
 templates/MEMORY_CONSTRAINTS.txt	1	MEMORY
