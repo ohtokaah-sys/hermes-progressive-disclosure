@@ -227,7 +227,7 @@ Create a constraints file listing every rule/constraint that MUST survive compre
 | `docs/GLOSSARY.md` | 14 terms used across these repos, each pinned to one meaning |
 | `docs/COMPARISON.md` | Where this sits vs NeMo Guardrails / Portkey / Preloop / OpenClaw — and when not to use this repo |
 | `tools/check_citations.py` + `tools/citations.tsv` | Both directions: registered rows must contain the claimed text; citations in docs that are not registered fail by default (`--warn-unregistered` downgrades) |
-| `tools/check_release_files.py` | Release-table check: every path listed in this table must exist in the repo (`make ci` fails otherwise) |
+| `tools/check_release_files.py` | Release-table check: every path listed in this table must exist in the repo; **an empty/missing table also fails** (exit 1 = missing path, exit 2 = table absent/empty; `make ci` fails on both) |
 | `ADOPTION.md` | Adoption matrix (desensitized; cells without evidence say 待补充, never a guess) |
 | `Makefile` | `make ci` (= `make check`) — runs the citation check and the release-files check |
 
@@ -468,7 +468,7 @@ wc -c ~/.hermes/SOUL.md ~/.hermes/memories/MEMORY.md ~/.hermes/memories/USER.md
 | `docs/GLOSSARY.md` | 14 个跨仓术语，一词一义 |
 | `docs/COMPARISON.md` | 与 NeMo Guardrails / Portkey / Preloop / OpenClaw 的分层位置，以及「什么情况下不该用本仓」 |
 | `tools/check_citations.py` + `tools/citations.tsv` | 双向核对：登记行是否真含声称内容；文档里未登记的引用默认判红（`--warn-unregistered` 可降级） |
-| `tools/check_release_files.py` | 发布文件表核对：表里列出的每个路径必须真实存在（缺失则 `make ci` 判红） |
+| `tools/check_release_files.py` | 发布文件表核对：表里列出的每个路径必须真实存在；**表为空/小节缺失也判红**（exit 1=路径缺失，exit 2=表缺失/解析到 0 个路径，两者都让 `make ci` 红） |
 | `Makefile` | 检查入口：`make ci`（= `make check`）跑引用核对 + 发布文件表核对；`make list` 列出登记条目 |
 | `ADOPTION.md` | 采用矩阵（脱敏；无证据的格子写「待补充」，不填估算值） |
 
