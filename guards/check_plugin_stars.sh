@@ -1,18 +1,21 @@
 #!/bin/bash
-# check_plugin_stars.sh — 监控自己的 4 个公开 repo 的 star/issue 变化
+# check_plugin_stars.sh — 监控公开 repo 的 star/issue 变化
+# 只监控公开仓：列表里的仓必须匿名可访问（curl 不带 token 返回 200，如
+#   curl -s -o /dev/null -w '%{http_code}' https://api.github.com/repos/ohtokaah-sys/<repo>）
+# 私有/改名/删掉的仓不要加进来——gh api 带登录态仍能取到数据，只会让看板看着在工作，
+# 实际外部谁都看不到。2026-12-13 匿名核验移除 5 个 404：hermes-agent / hermes-security-baseline /
+# hermes-plugin-memory-summary / hermes-plugin-l0-safety-guard / hermes-plugin-conclusion-anchor
 # 无变化 → 静默退出 (exit 0, stdout empty → cron 不推送)
 # 有变化 → 输出报告 (stdout → cron 推送微信)
 set -e
 
 STATE_FILE="$HOME/.hermes/state/plugin-stats.json"
 REPOS=(
-    "ohtokaah-sys/hermes-agent"
     "ohtokaah-sys/hermes-qing"
-    "ohtokaah-sys/hermes-security-baseline"
-    "ohtokaah-sys/hermes-plugin-memory-summary"
-    "ohtokaah-sys/hermes-plugin-l0-safety-guard"
-    "ohtokaah-sys/hermes-plugin-conclusion-anchor"
+    "ohtokaah-sys/hermes-progressive-disclosure"
     "ohtokaah-sys/ohtokaah-sys"
+    "ohtokaah-sys/qing-plugins"
+    "ohtokaah-sys/hermes-capability-forest"
 )
 
 # 获取当前数据
