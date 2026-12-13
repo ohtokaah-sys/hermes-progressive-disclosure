@@ -4,6 +4,14 @@
 > 
 > **Stateless compression doesn't work for agent constitutions. Here's what does.**
 
+> **公开边界 · Public scope**
+> 公开：压缩方法论、分层注入补丁、约束清单模板与 grep 类守卫写法、每条数字的口径与日期。
+> 不公开：运行时 Agent 源码（prompt 装配 / 记忆工具 / 调度器）、真实 SOUL/MEMORY/USER 全文、私有约束集（55 条，公开子集 25 条）、宿主配置与凭据。
+> 可复现：`templates/MEMORY_CONSTRAINTS.txt`（25 个键）可直接套用；`src/` 两个补丁可对照上游阅读；`guards/` 两个 grep 类守卫给的是写法样例。
+> 不可复现：约束存活检查的脚本未随仓发布（正文只给判据）；239KB→34KB、日均 ¥33、24,579 轮次 0.016% 读取率都依赖私有宪法与单机账目。
+>
+> 术语：[docs/GLOSSARY.md](docs/GLOSSARY.md)（14 词）｜ 与 NeMo Guardrails / Portkey / Preloop / OpenClaw 的边界：[docs/COMPARISON.md](docs/COMPARISON.md)
+
 ---
 
 ## The Problem
@@ -220,6 +228,12 @@ Create a constraints file listing every rule/constraint that MUST survive compre
 Runtime files (`agent/prompt_builder.py`, `tools/memory_tool.py`, `cron/scheduler.py`, `soul_change_detector.sh`) belong to the upstream code and a private deployment; they are not part of this repository. This repo ships patches, guards and templates only.
 
 ---
+
+## Who should use this / Who should not
+
+**Use it if**: your system prompt is already past ~100k characters and still growing; you suspect constraints get eaten by compression (you change a rule and the behavior doesn't move); you can change prompt-assembly code rather than only passing config.
+
+**Don't use it if**: your prompt is a few thousand characters — the per-key survival checks cost more than they save; you need runtime interception (content filtering, blocking calls) — that's a gateway/control-plane job, not assembly-time text; you cannot patch `prompt_builder` — this is patch-shaped, not a drop-in library.
 
 ## Known Limitations
 
@@ -442,7 +456,7 @@ wc -c ~/.hermes/SOUL.md ~/.hermes/memories/MEMORY.md ~/.hermes/memories/USER.md
 |------|------|
 | `src/progressive-disclosure.patch` | 分层注入 + 逐轮检索（对上游打补丁） |
 | `src/memory-summary-indexed-prompt.patch` | 摘要提示词索引化重写 |
-| `tools/run_tests.py` | 回归脚本执行器（`make test` 的唯一入口） |
+| （未包含）回归执行器 | 原 `tools/run_tests.py` 与 `Makefile` **未随本发布提供**；正文描述的用例需自备 runner |
 | `templates/MEMORY_CONSTRAINTS.txt` | 必须存活过压缩的约束键（公开子集 25 条） |
 | `examples/SOUL-compressed.md` | 压缩后 SOUL 的**结构示例**（骨架，2.5KB，非真实实例） |
 
@@ -450,6 +464,12 @@ wc -c ~/.hermes/SOUL.md ~/.hermes/memories/MEMORY.md ~/.hermes/memories/USER.md
 `cron/scheduler.py`）属于上游代码与私有部署，**不在本仓库**；本仓只发补丁、守卫与模板。
 
 ---
+
+## 谁该用 / 谁不该用
+
+**谁该用**：系统提示已经超过十万字符、还在往上长的 Agent 项目；怀疑「改了规则但行为没变」、约束被压缩吃掉的人；愿意把「压缩后逐键核对存活」当固定工序的团队。
+
+**谁不该用**：提示只有几千字符——压不动多少，工序成本高于收益；要运行时安全拦截（内容过滤、越权调用阻断）——那是网关/控制面的活，本仓只管装配时的文本；不能改 prompt 装配代码、只能调参——本仓是补丁形态，要求能改 `prompt_builder`；要开箱即用的库——本仓给方法与补丁，不给 SDK。
 
 ## 已知局限
 
