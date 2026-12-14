@@ -1,6 +1,8 @@
 name: ci
 
-# 单仓自足：check_citations.py 只读本仓文档与 tools/citations.tsv，不依赖同级仓。
+# 单仓自足：check_citations.py 只读本仓文档与 tools/citations.tsv；测试里的「仓」都在临时目录现造，
+# 只用标准库 unittest（不装 pytest），也不依赖本机那份质量工具（quality_baseline 的逐文件漂移比对
+# 在本机跑，runner 上由 unittest 显式 skip）。
 # 跨仓引用（forest 的锚点指向本仓路径）由 forest 仓的 cross-repo-anchors job 反向核对。
 on:
   push:
@@ -14,11 +16,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: 声明依赖（make / git / python / PyYAML）
+      - name: 声明依赖（make / git / python / PyYAML；单测只用标准库）
         run: |
           make --version | head -1
           git --version
           python -V
-          python -m pip install --quiet pyyaml && python -c "import yaml; print('pyyaml', yaml.__version__)"
-      - name: make ci（引用锚点 + 发布表路径）
+          python -m pip install --quiet pyyaml
+          python -c "import yaml; print('pyyaml', yaml.__version__)"
+          python -m unittest --help > /dev/null && echo 'unittest 内置可用（不装 pytest）'
+      - name: make ci（引用锚点 + 发布表路径 + 单测）
         run: make ci

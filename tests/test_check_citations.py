@@ -1,0 +1,122 @@
+"""check_citations.py 的行为锁（只用标准库 unittest，不依赖 pytest）。
+
+纪律：每个用例的「仓」都在临时目录现造，不读本机 pd-repo 现状；
+目标仓用 `--repo` 或环境变量 `PD_REPO` 指过去，登记表用 `--file` 指过去。
+跑法：`make test` 或 `python3 -m unittest discover -s tests -v`
+"""
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+TOOL = Path(__file__).resolve().parents[1] / "tools" / "check_citations.py"
+GOOD_ROWS = ["README.md\t3\talpha", "README.md\t4\tbeta", "tools/x.py\t2\tB = 2"]
+
+
+def run(args: list[str], env_extra: dict | None = None) -> subprocess.CompletedProcess:
+    env = dict(os.environ)
+    env.pop("PD_REPO", None)
+    if env_extra:
+        env.update(env_extra)
+    return subprocess.run([sys.executable, str(TOOL), *args],
+                          capture_output=True, text=True, env=env, cwd=str(TOOL.parent))
+
+
+def build_repo(root: Path) -> Path:
+    """造一个小仓：README 4 行、tools/x.py 2 行、docs/COMPARISON.md 含已登记引用 + 围栏里的假引用。"""
+    (root / "docs").mkdir(parents=True)
+    (root / "tools").mkdir()
+    (root / "README.md").write_text("# demo\n\n第三行 alpha 结论\n第四行 beta 结论\n", encoding="utf-8")
+    (root / "tools" / "x.py").write_text("A = 1\nB = 2\n", encoding="utf-8")
+    (root / "docs" / "COMPARISON.md").write_text(
+        "对照见 `README.md:3` 与 `:4`；实现见 `tools/x.py:2`。\n\n```text\n`README.md:99`\n```\n",
+        encoding="utf-8")
+    return root
+
+
+def write_tsv(root: Path, rows: list[str]) -> Path:
+    tsv = root / "citations.tsv"
+    tsv.write_text("# 注释行不算条目\n\n" + "\n".join(rows) + "\n", encoding="utf-8")
+    return tsv
+
+
+class CitationsCase(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory(prefix="pd-citations-")
+        self.addCleanup(self._tmp.cleanup)
+        self.tmp = Path(self._tmp.name)
+
+    def test_clean_repo_passes(self) -> None:
+        repo = build_repo(self.tmp / "repo")
+        tsv = write_tsv(repo, GOOD_ROWS)
+        r = run(["--repo", str(repo), "--file", str(tsv)])
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("fail=0", r.stdout)
+        self.assertIn("unregistered=0", r.stdout)   # 围栏里的 `README.md:99` 不算引用
+
+    def test_missing_repo_via_env_is_exit_2_without_traceback(self) -> None:
+        tsv = write_tsv(self.tmp, GOOD_ROWS)
+        r = run(["--file", str(tsv)], env_extra={"PD_REPO": str(self.tmp / "不存在的仓")})
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn("目标仓不存在", r.stdout)
+        self.assertNotIn("Traceback", r.stdout + r.stderr)
+
+    def test_missing_repo_via_flag_is_exit_2(self) -> None:
+        tsv = write_tsv(self.tmp, GOOD_ROWS)
+        r = run(["--repo", str(self.tmp / "nope"), "--file", str(tsv)])
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn("目标仓不存在", r.stdout)
+        self.assertNotIn("Traceback", r.stdout + r.stderr)
+
+    def test_empty_registry_is_red(self) -> None:
+        repo = build_repo(self.tmp / "repo")
+        tsv = write_tsv(repo, [])                 # 只有注释
+        r = run(["--repo", str(repo), "--file", str(tsv)])
+        self.assertNotEqual(r.returncode, 0, "空登记表等于检查失效，不能绿")
+        self.assertIn("登记表为空", r.stdout)
+
+    def test_unregistered_reference_is_red(self) -> None:
+        repo = build_repo(self.tmp / "repo")
+        tsv = write_tsv(repo, GOOD_ROWS)
+        (repo / "docs" / "EXTRA.md").write_text("新写的引用 `README.md:2` 从没登记过。\n", encoding="utf-8")
+        r = run(["--repo", str(repo), "--file", str(tsv)])
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("UNREGISTERED docs/EXTRA.md", r.stdout)
+        self.assertIn("README.md:2", r.stdout)
+
+    def test_warn_unregistered_downgrades_to_green(self) -> None:
+        repo = build_repo(self.tmp / "repo")
+        tsv = write_tsv(repo, GOOD_ROWS)
+        (repo / "docs" / "EXTRA.md").write_text("新写的引用 `README.md:2` 从没登记过。\n", encoding="utf-8")
+        r = run(["--repo", str(repo), "--file", str(tsv), "--warn-unregistered"])
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("UNREGISTERED", r.stdout, "降级为告警仍要出声")
+
+    def test_wrong_fragment_is_red(self) -> None:
+        repo = build_repo(self.tmp / "repo")
+        tsv = write_tsv(repo, ["README.md\t3\tgamma"])   # 该行实际是 alpha
+        r = run(["--repo", str(repo), "--file", str(tsv)])
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("该行不含", r.stdout)
+
+    def test_line_out_of_range_is_red(self) -> None:
+        repo = build_repo(self.tmp / "repo")
+        tsv = write_tsv(repo, ["README.md\t999\talpha"])
+        r = run(["--repo", str(repo), "--file", str(tsv)])
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("行号越界", r.stdout)
+
+    def test_external_repo_reference_is_ignored(self) -> None:
+        repo = build_repo(self.tmp / "repo")
+        tsv = write_tsv(repo, GOOD_ROWS)
+        (repo / "docs" / "OTHER.md").write_text("plugins 仓 `README.md:2` 是别的仓的锚点。\n", encoding="utf-8")
+        r = run(["--repo", str(repo), "--file", str(tsv)])
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,176 @@
+{
+  "_note": "键为仓内相对路径（不写本机绝对路径，避免隐私泄露）。共享工具 quality_selfcheck 按绝对路径查基线，因此本文件的逐文件条目在 B5 里不参与匹配——B5 靠硬阈值判红绿；逐文件「只降不升」由 tests/test_quality_baseline.py 在 make test 里按相对键真比对。数字全部由本脚本测量产出，禁手改。",
+  "debt_totals": {
+    "files": 3,
+    "violations": 0,
+    "wide_except_handlers": 0
+  },
+  "files": {
+    "tools/check_citations.py": {
+      "file_lines": 218,
+      "funcs": {
+        "check_rows": {
+          "ccn": 6,
+          "length": 19,
+          "nesting": 2
+        },
+        "cite_target": {
+          "ccn": 4,
+          "length": 12,
+          "nesting": 2
+        },
+        "env_problem": {
+          "ccn": 3,
+          "length": 7,
+          "nesting": 1
+        },
+        "line_citations": {
+          "ccn": 6,
+          "length": 16,
+          "nesting": 3
+        },
+        "load": {
+          "ccn": 7,
+          "length": 14,
+          "nesting": 3
+        },
+        "main": {
+          "ccn": 7,
+          "length": 17,
+          "nesting": 2
+        },
+        "parse_args": {
+          "ccn": 1,
+          "length": 9,
+          "nesting": 0
+        },
+        "repo_md_files": {
+          "ccn": 4,
+          "length": 8,
+          "nesting": 3
+        },
+        "report_scan_only": {
+          "ccn": 3,
+          "length": 5,
+          "nesting": 1
+        },
+        "run_checks": {
+          "ccn": 4,
+          "length": 12,
+          "nesting": 1
+        },
+        "scan_docs": {
+          "ccn": 7,
+          "length": 17,
+          "nesting": 4
+        },
+        "verdict": {
+          "ccn": 4,
+          "length": 6,
+          "nesting": 1
+        }
+      },
+      "wide_except": 0
+    },
+    "tools/check_release_files.py": {
+      "file_lines": 126,
+      "funcs": {
+        "main": {
+          "ccn": 5,
+          "length": 16,
+          "nesting": 1
+        },
+        "paths_in_row": {
+          "ccn": 3,
+          "length": 7,
+          "nesting": 2
+        },
+        "report_missing": {
+          "ccn": 2,
+          "length": 3,
+          "nesting": 1
+        },
+        "strip_html_comments": {
+          "ccn": 6,
+          "length": 17,
+          "nesting": 3
+        },
+        "structural_problems": {
+          "ccn": 4,
+          "length": 11,
+          "nesting": 3
+        },
+        "take_row": {
+          "ccn": 4,
+          "length": 10,
+          "nesting": 2
+        },
+        "walk_table": {
+          "ccn": 5,
+          "length": 18,
+          "nesting": 3
+        }
+      },
+      "wide_except": 0
+    },
+    "tools/gen_quality_baseline.py": {
+      "file_lines": 154,
+      "funcs": {
+        "drift_file": {
+          "ccn": 6,
+          "length": 15,
+          "nesting": 2
+        },
+        "drift_lines": {
+          "ccn": 6,
+          "length": 14,
+          "nesting": 1
+        },
+        "drift_new_file": {
+          "ccn": 1,
+          "length": 2,
+          "nesting": 0
+        },
+        "import_tool": {
+          "ccn": 3,
+          "length": 8,
+          "nesting": 1
+        },
+        "main": {
+          "ccn": 6,
+          "length": 19,
+          "nesting": 1
+        },
+        "measure": {
+          "ccn": 4,
+          "length": 29,
+          "nesting": 1
+        },
+        "write_body": {
+          "ccn": 2,
+          "length": 8,
+          "nesting": 1
+        }
+      },
+      "wide_except": 0
+    }
+  },
+  "meta": {
+    "limits": {
+      "ccn": 15,
+      "length": 80,
+      "nesting": 4
+    },
+    "max_file_lines": 600,
+    "quality_selfcheck": "quality_selfcheck.py",
+    "recorded_at": "2026-12-14T18:13:23+08:00",
+    "thresholds": "quality_thresholds.json",
+    "thresholds_sha256": "bb4aad4603c3abb70d67aef61798c68144a5d672f2dd696eae55de98ba79e335",
+    "tool": "tools/gen_quality_baseline.py"
+  },
+  "roots": [
+    "tools",
+    "src"
+  ],
+  "schema": "quality_selfcheck/baseline-relative-v1"
+}

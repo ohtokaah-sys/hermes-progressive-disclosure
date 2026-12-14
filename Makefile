@@ -1,10 +1,9 @@
-# 唯一检查入口：引用锚点核对（文档里写的 README.md:NNN 是否真含声称的内容；
-# 反向也查：文档里出现但未登记进 tools/citations.tsv 的引用默认判红）。
-# 依赖：python3（stdlib）。
-.PHONY: ci check citations release-files list
+# 唯一检查入口：引用锚点核对（正向：登记行是否真对得上；反向：文档里的仓内引用是否都已登记）
+# + README 发布表路径存在性 + 真跑的单测。依赖：只有 python3 标准库（不用 pytest，不要求 pip install）。
+.PHONY: ci check citations release-files test list baseline
 
 # 一条命令跑全部检查（ci 与 check 等价，check 是给习惯 `make check` 的人留的别名）
-ci: check
+ci: check test
 
 check: citations release-files
 
@@ -14,6 +13,15 @@ citations:
 # README 发布表里列的路径是否都存在
 release-files:
 	python3 tools/check_release_files.py
+
+# 真跑的单测：只用标准库 unittest（本仓是公开仓，clone 下来 `python3` 就能跑，不要求先装包）。
+# 每个用例的「仓」都在临时目录现造，不读本机现状。
+test:
+	python3 -m unittest discover -s tests -v
+
+# 重新测量结构债基线（数字只由命令产出，禁手改）
+baseline:
+	python3 tools/gen_quality_baseline.py
 
 list:
 	python3 tools/check_citations.py --list

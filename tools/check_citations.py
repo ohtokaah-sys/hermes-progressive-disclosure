@@ -14,7 +14,14 @@
   python3 tools/check_citations.py --scan-docs         # 只跑反向（列未登记引用）
   python3 tools/check_citations.py --warn-unregistered # 未登记只告警不判红
   python3 tools/check_citations.py --repo /tmp/mut     # 对变异副本跑
-退出码：0=全对，1=有对不上/未登记/登记表缺失/目标仓不存在。
+  PD_REPO=/tmp/mut python3 tools/check_citations.py    # 同上，环境变量写法（测试/CI 用）
+
+目标仓优先级：`--repo` > 环境变量 `PD_REPO` > 本脚本所在仓（tools/ 的上一级）。
+
+退出码：
+  0 = 全对
+  1 = 检查不通过（对不上 / 未登记 / 登记表缺失 / 登记表为空）
+  2 = 目标仓不存在（环境问题，与「检查不通过」分开，便于调用方区分「环境没准备好」和「真红」）
 
 登记格式（TSV，一行一条，制表符分隔）：<文件>\t<行号>\t<该行必须包含的片段>
 新增引用时同步加一行；改文档行号时这里也要跟着改，否则本检查会红——这正是目的。
@@ -41,7 +48,7 @@ BACKTICK_RE = re.compile(r"`([^`\n]+)`")
 EXTERNAL_MARKERS = ("plugins 仓", "qing-plugins", "能力地图仓", "上游仓")
 
 
-def load(path: str):
+def load(path: str) -> list[tuple[str, int, str]]:
     rows = []
     with open(path, encoding="utf-8") as fh:
         for raw in fh:
@@ -49,7 +56,8 @@ def load(path: str):
             if not line.strip() or line.lstrip().startswith("#"):
                 continue
             parts = line.split("\t")
-            if len(parts) != 3:
+            if len(parts) != 3 or not parts[1].strip().isdigit():
+                # 格式不对就跳过并出声；一条有效条目都没有时下面按「空表」判红（fail-closed）
                 print(f"WARN 格式不对，已跳过：{line!r}")
                 continue
             rows.append((parts[0].strip(), int(parts[1]), parts[2]))
@@ -66,106 +74,144 @@ def repo_md_files(repo: str) -> list[str]:
     return sorted(out)
 
 
-def scan_docs(repo: str, registered: set):
+def cite_target(candidate: str, repo: str, prefix: str) -> str | None:
+    """把一个反引号内容解析成本仓文件名；不属于本仓/指向别的仓时返回 None。"""
+    fm = FILE_LINE_RE.match(candidate)
+    if fm:
+        name = fm.group("file")
+        if not os.path.exists(os.path.join(repo, name)):
+            # 别的仓库文件 / 上游运行时文件：不参与本仓登记核对
+            return None
+        if any(marker in prefix for marker in EXTERNAL_MARKERS):
+            return None
+        return name
+    return None
+
+
+def line_citations(line: str, repo: str) -> list[tuple[str, int]]:
+    """抽出单行里的仓内引用（`:NNN` 简写沿用同行最后一个文件）。"""
+    refs: list[tuple[str, int]] = []
+    last_file = None
+    for match in BACKTICK_RE.finditer(line):
+        cand = match.group(1).strip()
+        fm = FILE_LINE_RE.match(cand)
+        if fm:
+            last_file = cite_target(cand, repo, line[: match.start()])
+            if last_file is not None:
+                refs.append((last_file, int(fm.group("n"))))
+            continue
+        bm = BARE_LINE_RE.match(cand)
+        if bm is not None and last_file is not None:
+            refs.append((last_file, int(bm.group("n"))))
+    return refs
+
+
+def scan_docs(repo: str, registered: set) -> tuple[list, int]:
     """反向扫描：文档里出现、但 TSV 没登记的仓内引用。返回 (未登记列表, 扫过的 md 数)。"""
     unregistered: list = []
     files = repo_md_files(repo)
     for rel in files:
-        with open(os.path.join(repo, rel), encoding="utf-8") as fh:
-            lines = fh.read().split("\n")
+        text = open(os.path.join(repo, rel), encoding="utf-8").read()
         in_fence = False
-        for lineno, line in enumerate(lines, 1):
+        for lineno, line in enumerate(text.split("\n"), 1):
             if line.strip().startswith("```"):
                 in_fence = not in_fence
                 continue
             if in_fence:
                 continue
-            last_file = None
-            for m in BACKTICK_RE.finditer(line):
-                cand = m.group(1).strip()
-                fm = FILE_LINE_RE.match(cand)
-                if fm:
-                    f = fm.group("file")
-                    if not os.path.exists(os.path.join(repo, f)):
-                        # 不属于本仓的路径（别的仓库文件/上游运行时文件）不参与登记核对
-                        last_file = None
-                        continue
-                    if any(k in line[: m.start()] for k in EXTERNAL_MARKERS):
-                        last_file = None
-                        continue
-                    last_file = f
-                    key = (f, int(fm.group("n")))
-                    if key not in registered:
-                        unregistered.append((rel, lineno, f"{f}:{fm.group('n')}"))
-                    continue
-                bm = BARE_LINE_RE.match(cand)
-                if bm and last_file:
-                    key = (last_file, int(bm.group("n")))
-                    if key not in registered:
-                        unregistered.append((rel, lineno, f"{last_file}:{bm.group('n')}"))
+            for name, num in line_citations(line, repo):
+                if (name, num) not in registered:
+                    unregistered.append((rel, lineno, f"{name}:{num}"))
     return unregistered, len(files)
 
 
-def main() -> int:
+def check_rows(repo: str, rows: list[tuple[str, int, str]]) -> tuple[int, list[str]]:
+    """正向核对：每条登记的 文件/行号/片段 是否对得上。返回 (坏条数, 明细行)。"""
+    bad = 0
+    detail: list[str] = []
+    for name, num, frag in rows:
+        path = os.path.join(repo, name)
+        if not os.path.exists(path):
+            detail.append(f"FAIL {name}:{num}  文件不存在")
+            bad += 1
+            continue
+        lines = open(path, encoding="utf-8").read().split("\n")
+        if num < 1 or num > len(lines):
+            detail.append(f"FAIL {name}:{num}  行号越界（该文件只有 {len(lines)} 行）")
+            bad += 1
+            continue
+        if frag not in lines[num - 1]:
+            detail.append(f"FAIL {name}:{num}  该行不含 {frag!r}；实际是：{lines[num - 1][:80]!r}")
+            bad += 1
+    return bad, detail
+
+
+def env_problem(repo: str, tsv: str) -> str | None:
+    """fail-closed 前置：目标仓/登记表不在场时说清楚，不逐条刷「文件不存在」。"""
+    if not os.path.isdir(repo):
+        return f"FAIL 目标仓不存在：{repo}（用 --repo 或 PD_REPO 指定，citations 需要同级克隆 pd-repo）"
+    if not os.path.exists(tsv):
+        return f"FAIL 登记表缺失：{tsv}"
+    return None
+
+
+def verdict(bad: int, unregistered: list, warn_unregistered: bool) -> int:
+    if bad:
+        return 1
+    if unregistered and not warn_unregistered:
+        return 1
+    return 0
+
+
+def report_scan_only(unregistered: list, scanned: int, warn_unregistered: bool) -> int:
+    for doc, lineno, cite in unregistered:
+        print(f"UNREGISTERED {doc}:{lineno}  {cite}")
+    print(f"docs={scanned} unregistered={len(unregistered)}")
+    return 0 if (not unregistered or warn_unregistered) else 1
+
+
+def run_checks(args: argparse.Namespace, repo: str, rows: list) -> int:
+    registered = {(f, n) for f, n, _ in rows}
+    unregistered, scanned = scan_docs(repo, registered)
+    if args.scan_docs:
+        return report_scan_only(unregistered, scanned, args.warn_unregistered)
+    bad, detail = check_rows(repo, rows)
+    for line in detail:
+        print(line)
+    for doc, lineno, cite in unregistered:
+        print(f"UNREGISTERED {doc}:{lineno}  {cite}")
+    print(f"citations={len(rows)} fail={bad} docs={scanned} unregistered={len(unregistered)}")
+    return verdict(bad, unregistered, args.warn_unregistered)
+
+
+def parse_args() -> argparse.Namespace:
     ap = argparse.ArgumentParser()
     ap.add_argument("--file", default=TSV)
-    ap.add_argument("--repo", default=ROOT)
+    ap.add_argument("--repo", default=None, help="目标仓（默认取 PD_REPO，再退回本脚本所在仓）")
     ap.add_argument("--list", action="store_true")
     ap.add_argument("--scan-docs", action="store_true", help="只跑反向扫描（文档 → 登记表）")
     ap.add_argument("--warn-unregistered", action="store_true",
                     help="未登记的仓内引用只告警，不判红（临时用，默认 fail-closed）")
-    args = ap.parse_args()
+    return ap.parse_args()
 
-    # fail-closed：目标仓不存在时直接说清楚，而不是每条登记都报「文件不存在」
-    if not os.path.isdir(args.repo):
-        print(f"FAIL 目标仓不存在：{args.repo}（citations 需要同级克隆 pd-repo，或 --repo 指定）")
-        return 1
-    if not os.path.exists(args.file):
-        # fail-closed：登记表丢了等于检查失效，不能绿（原版 return 0，复核实测「删表=全绿」）
-        print(f"FAIL 登记表缺失：{args.file}")
-        return 1
+
+def main() -> int:
+    args = parse_args()
+    repo = args.repo or os.environ.get("PD_REPO") or ROOT
+    problem = env_problem(repo, args.file)
+    if problem is not None:
+        print(problem)
+        return 2
     rows = load(args.file)
     if not rows:
+        # fail-closed：登记表清空等于检查失效，不能绿（--list/--scan-docs 同样按红处理）
         print(f"FAIL 登记表为空：{args.file}")
         return 1
     if args.list:
-        for f, n, frag in rows:
-            print(f"{f}:{n}  {frag}")
+        for name, num, frag in rows:
+            print(f"{name}:{num}  {frag}")
         return 0
-
-    registered = {(f, n) for f, n, _ in rows}
-    unregistered, scanned = scan_docs(args.repo, registered)
-
-    if args.scan_docs:
-        for doc, lineno, cite in unregistered:
-            print(f"UNREGISTERED {doc}:{lineno}  {cite}")
-        print(f"docs={scanned} unregistered={len(unregistered)}")
-        return 0 if (not unregistered or args.warn_unregistered) else 1
-
-    bad = 0
-    for f, n, frag in rows:
-        p = os.path.join(args.repo, f)
-        if not os.path.exists(p):
-            print(f"FAIL {f}:{n}  文件不存在")
-            bad += 1
-            continue
-        lines = open(p, encoding="utf-8").read().split("\n")
-        if n < 1 or n > len(lines):
-            print(f"FAIL {f}:{n}  行号越界（该文件只有 {len(lines)} 行）")
-            bad += 1
-            continue
-        if frag not in lines[n - 1]:
-            print(f"FAIL {f}:{n}  该行不含 {frag!r}；实际是：{lines[n - 1][:80]!r}")
-            bad += 1
-
-    for doc, lineno, cite in unregistered:
-        print(f"UNREGISTERED {doc}:{lineno}  {cite}")
-    print(f"citations={len(rows)} fail={bad} docs={scanned} unregistered={len(unregistered)}")
-    if bad:
-        return 1
-    if unregistered and not args.warn_unregistered:
-        return 1
-    return 0
+    return run_checks(args, repo, rows)
 
 
 if __name__ == "__main__":
