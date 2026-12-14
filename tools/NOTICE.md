@@ -21,6 +21,8 @@ quality_thresholds.json、quality_baseline.json。）
 权利归属与许可：该文件没有版权头，它所在的工作区也没有 LICENSE / COPYING，因此**无法确认许可**。
 据实记：同权利人内部工具，仅本机工作区使用；如对外分发需另行确认。
 本仓 LICENSE（MIT）覆盖本仓自有内容，不据此为这份副本主张 MIT。
+对外再分发前必须先向上游（qing-plugins 仓的权利人）确认许可并留痕；确认不到就不得随本仓一起分发——
+这一条优先于本仓 LICENSE 里任何看起来可以覆盖它的表述。
 
 ## 2) tools/quality_thresholds.json —— 逐字节未改
 

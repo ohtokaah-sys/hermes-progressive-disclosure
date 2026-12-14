@@ -35,6 +35,7 @@ VENDORED_TOOL = os.path.join(HERE, "quality_selfcheck.py")
 DEFAULT_TOOL = VENDORED_TOOL   # clone 即自带，不依赖本机目录；QUALITY_SELFCHECK 可覆盖
 ROOTS = ("tools", "src")          # 只统计本仓定制代码；tests/ 由 B5 的硬阈值兜底
 FUNC_KEYS = ("length", "nesting", "ccn")
+FILE_KEYS = ("file_lines", "funcs", "wide_except")   # 文件级指标键（键集合必须两边一致）
 SCHEMA = "quality_selfcheck/baseline-relative-v1"
 NOTE = (
     "键为仓内相对路径（不写本机绝对路径，避免隐私泄露）。质量工具已 vendored 到本仓 "
@@ -102,27 +103,51 @@ def write_body(body: dict) -> None:
           f"thr={body['meta']['thresholds_sha256'][:8]}")
 
 
+def drift_keys(where: str, data: dict, old: dict) -> list[str]:
+    """键集合比对：两侧的指标键必须完全一致（多一个、少一个都算漂）。
+
+    为什么单独一道：逐键 `!=` 只跑 FUNC_KEYS / FILE_KEYS 里那几个**已知**键，质量工具
+    多出一个新指标时，基线里根本没这个键，`!=` 根本没碰过它 → 检查照样绿
+    （复核实测：往 scan 结果塞 max_nesting_depth / params 两个新键，--check 仍 drift=0）。
+    键集合不一致 = 口径变了，必须重跑 make baseline 并在 commit 里说明。
+    """
+    out = []
+    for key in sorted(set(data) - set(old)):
+        out.append(f"DRIFT {where}: 基线里没有指标键 [{key}]（口径变了，重跑 make baseline）")
+    for key in sorted(set(old) - set(data)):
+        out.append(f"DRIFT {where}: 基线有指标键 [{key}] 但当前测量不出（口径变了）")
+    return out
+
+
 def drift_file(rel: str, data: dict, old: dict) -> list[str]:
-    """单文件对基线的漂移：**逐键 `!=`**（不是 `>`）——变差要红，变好也要红。
+    """单文件对基线的漂移：**逐键 `!=`**（不是 `>`）+ 键集合严格相等——变差要红，变好也要红。
 
     变好同样红：基线是「已评审过的口径」，数字动了就必须重跑 make baseline 并在 commit 里说明，
     否则谁也说不清这次下降是修好了还是量歪了。
     """
-    out = []
-    if data["file_lines"] != old.get("file_lines"):
-        out.append(f"DRIFT {rel}: file_lines {old.get('file_lines')}->{data['file_lines']}")
+    out = drift_keys(rel, data, old)
+    if set(data) != set(FILE_KEYS):
+        out.append(f"DRIFT {rel}: 文件级指标键 {sorted(data)} 与 FILE_KEYS {sorted(FILE_KEYS)} "
+                   f"不一致（新指标要先登记进 FILE_KEYS 才谈得上比）")
+    if data.get("file_lines") != old.get("file_lines"):
+        out.append(f"DRIFT {rel}: file_lines {old.get('file_lines')}->{data.get('file_lines')}")
     old_funcs = old.get("funcs") or {}
-    for name in sorted(set(old_funcs) - set(data["funcs"])):
+    new_funcs = data.get("funcs") or {}
+    for name in sorted(set(old_funcs) - set(new_funcs)):
         out.append(f"DRIFT {rel}: 函数 [{name}] 基线里有、当前扫不到")
-    for name, func in data["funcs"].items():
+    for name, func in new_funcs.items():
         base = old_funcs.get(name)
         if base is None:
             out.append(f"DRIFT {rel}: 基线外新增函数 [{name}]")
             continue
+        out += drift_keys(f"{rel} func[{name}]", func, base)
+        if set(func) != set(FUNC_KEYS):
+            out.append(f"DRIFT {rel}: func[{name}] 指标键 {sorted(func)} 与 FUNC_KEYS "
+                       f"{sorted(FUNC_KEYS)} 不一致（新指标要先登记进 FUNC_KEYS）")
         out += [f"DRIFT {rel}: func_{key}[{name}] {base.get(key)}->{func[key]}"
-                for key in FUNC_KEYS if func[key] != base.get(key)]
-    if data["wide_except"] != old.get("wide_except"):
-        out.append(f"DRIFT {rel}: wide_except {old.get('wide_except')}->{data['wide_except']}")
+                for key in FUNC_KEYS if key in func and key in base and func[key] != base[key]]
+    if data.get("wide_except") != old.get("wide_except"):
+        out.append(f"DRIFT {rel}: wide_except {old.get('wide_except')}->{data.get('wide_except')}")
     return out
 
 
@@ -150,6 +175,13 @@ def drift_lines(body: dict, base: dict) -> list[str]:
         old = base_files.get(rel)
         out += drift_new_file(rel, data, qs) if old is None else drift_file(rel, data, old)
     base_totals = base.get("debt_totals") or {}
+    if base.get("schema") != body.get("schema"):
+        out.append(f"DRIFT schema {base.get('schema')}->{body.get('schema')}（口径变了，重跑 make baseline）")
+    if sorted(base.get("roots") or []) != sorted(body.get("roots") or []):
+        out.append(f"DRIFT roots {base.get('roots')}->{body.get('roots')}（扫描根变了=基线覆盖范围变了）")
+    if set(base_totals) != set(body["debt_totals"]):
+        out.append(f"DRIFT 总量键集合 {sorted(base_totals)}->{sorted(body['debt_totals'])}"
+                   f"（键多/键少都算口径变了）")
     for key in ("violations", "files", "wide_except_handlers"):
         old_v = base_totals.get(key)
         now_v = body["debt_totals"][key]

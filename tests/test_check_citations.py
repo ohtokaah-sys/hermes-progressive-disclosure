@@ -117,6 +117,49 @@ class CitationsCase(unittest.TestCase):
         r = run(["--repo", str(repo), "--file", str(tsv)])
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
+    def test_missing_target_file_is_red(self) -> None:
+        """文档引用本仓不存在的文件 → MISSING-TARGET 判红（复核实测的 docs/gone.md:99 曾经静默绿）。"""
+        repo = build_repo(self.tmp / "repo")
+        tsv = write_tsv(repo, GOOD_ROWS)
+        (repo / "docs" / "GONE.md").write_text(
+            "锚点 `docs/gone.md:99` 指向的文件本仓没有。\n", encoding="utf-8")
+        r = run(["--repo", str(repo), "--file", str(tsv)])
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("MISSING-TARGET docs/GONE.md", r.stdout)
+        self.assertIn("docs/gone.md:99", r.stdout)
+        self.assertIn("missing=1", r.stdout)
+
+    def test_missing_target_with_external_marker_is_green(self) -> None:
+        """指向别的仓（同行有外部仓标记）的不存在文件不算假锚点——GLOSSARY 的写法。"""
+        repo = build_repo(self.tmp / "repo")
+        tsv = write_tsv(repo, GOOD_ROWS)
+        (repo / "docs" / "OTHER.md").write_text(
+            "plugins 仓 `docs/ARCH-guard-protocol.md:53` 是别的仓的文件。\n", encoding="utf-8")
+        r = run(["--repo", str(repo), "--file", str(tsv)])
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("missing=0", r.stdout)
+
+    def test_missing_target_not_downgraded_by_warn_unregistered(self) -> None:
+        """missing 不是「没登记」而是假锚点，--warn-unregistered 不许把它降成绿。"""
+        repo = build_repo(self.tmp / "repo")
+        tsv = write_tsv(repo, GOOD_ROWS)
+        (repo / "docs" / "GONE.md").write_text(
+            "锚点 `docs/gone.md:99` 指向的文件本仓没有。\n", encoding="utf-8")
+        r = run(["--repo", str(repo), "--file", str(tsv), "--warn-unregistered"])
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("MISSING-TARGET", r.stdout)
+
+    def test_scan_docs_missing_target_is_red(self) -> None:
+        """只跑反向扫描时，假锚点同样要红（防 report_scan_only 漏掉 missing）。"""
+        repo = build_repo(self.tmp / "repo")
+        tsv = write_tsv(repo, GOOD_ROWS)
+        (repo / "docs" / "GONE.md").write_text(
+            "锚点 `docs/gone.md:99` 指向的文件本仓没有。\n", encoding="utf-8")
+        r = run(["--repo", str(repo), "--file", str(tsv), "--scan-docs"])
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("MISSING-TARGET docs/GONE.md", r.stdout)
+        self.assertIn("missing=1", r.stdout)
+
     def test_bad_row_alone_is_red(self) -> None:
         """唯一失败原因就是 bad>0 的用例（防 `if bad:` 被改成 `if False:` 后仍然全绿）。
 

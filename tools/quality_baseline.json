@@ -7,7 +7,7 @@
   },
   "files": {
     "tools/check_citations.py": {
-      "file_lines": 226,
+      "file_lines": 274,
       "funcs": {
         "check_rows": {
           "ccn": 6,
@@ -16,7 +16,7 @@
         },
         "cite_target": {
           "ccn": 4,
-          "length": 12,
+          "length": 16,
           "nesting": 2
         },
         "env_problem": {
@@ -25,9 +25,9 @@
           "nesting": 1
         },
         "line_citations": {
-          "ccn": 6,
-          "length": 16,
-          "nesting": 3
+          "ccn": 7,
+          "length": 21,
+          "nesting": 4
         },
         "load": {
           "ccn": 7,
@@ -39,10 +39,20 @@
           "length": 18,
           "nesting": 2
         },
+        "missing_target": {
+          "ccn": 4,
+          "length": 15,
+          "nesting": 1
+        },
         "parse_args": {
           "ccn": 1,
           "length": 9,
           "nesting": 0
+        },
+        "print_missing": {
+          "ccn": 2,
+          "length": 3,
+          "nesting": 1
         },
         "repo_md_files": {
           "ccn": 4,
@@ -50,23 +60,23 @@
           "nesting": 3
         },
         "report_scan_only": {
-          "ccn": 3,
-          "length": 5,
+          "ccn": 4,
+          "length": 8,
           "nesting": 1
         },
         "run_checks": {
           "ccn": 7,
-          "length": 15,
+          "length": 17,
           "nesting": 1
         },
         "scan_docs": {
-          "ccn": 7,
-          "length": 17,
+          "ccn": 8,
+          "length": 21,
           "nesting": 4
         },
         "verdict": {
-          "ccn": 4,
-          "length": 6,
+          "ccn": 5,
+          "length": 9,
           "nesting": 1
         }
       },
@@ -114,16 +124,21 @@
       "wide_except": 0
     },
     "tools/gen_quality_baseline.py": {
-      "file_lines": 183,
+      "file_lines": 215,
       "funcs": {
         "drift_file": {
-          "ccn": 7,
-          "length": 22,
+          "ccn": 12,
+          "length": 30,
           "nesting": 2
         },
+        "drift_keys": {
+          "ccn": 3,
+          "length": 14,
+          "nesting": 1
+        },
         "drift_lines": {
-          "ccn": 8,
-          "length": 23,
+          "ccn": 13,
+          "length": 30,
           "nesting": 2
         },
         "drift_new_file": {
@@ -294,7 +309,7 @@
     },
     "max_file_lines": 600,
     "quality_selfcheck": "quality_selfcheck.py",
-    "recorded_at": "2026-12-14T21:54:15+08:00",
+    "recorded_at": "2026-12-15T07:30:20+08:00",
     "thresholds": "quality_thresholds.json",
     "thresholds_sha256": "bb4aad4603c3abb70d67aef61798c68144a5d672f2dd696eae55de98ba79e335",
     "tool": "tools/gen_quality_baseline.py"

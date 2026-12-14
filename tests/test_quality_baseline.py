@@ -14,6 +14,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -85,6 +86,83 @@ class BaselineDriftCase(unittest.TestCase):
         del base["debt_totals"]["wide_except_handlers"]
         lines = gen.drift_lines(body, base)
         self.assertTrue(any("总量 wide_except_handlers" in ln for ln in lines), lines)
+
+    def test_extra_file_level_key_raises_drift(self) -> None:
+        """当前测量多出基线没有的文件级指标键 → 判漂（复核实测：塞 max_nesting_depth 曾 drift=0）。"""
+        gen = load_gen()
+        body = json.loads(BASE.read_text(encoding="utf-8"))
+        base = json.loads(json.dumps(body))
+        current = json.loads(json.dumps(body))
+        victim = sorted(current["files"])[0]
+        current["files"][victim]["max_nesting_depth"] = 99
+        lines = gen.drift_lines(current, base)
+        self.assertTrue(any("基线里没有指标键 [max_nesting_depth]" in ln for ln in lines), lines)
+
+    def test_extra_func_level_key_raises_drift(self) -> None:
+        """函数级同理：当前测量多出新键（基线没有）也必须红。"""
+        gen = load_gen()
+        body = json.loads(BASE.read_text(encoding="utf-8"))
+        base = json.loads(json.dumps(body))
+        current = json.loads(json.dumps(body))
+        victim = sorted(current["files"])[0]
+        fname = sorted(current["files"][victim]["funcs"])[0]
+        current["files"][victim]["funcs"][fname]["params"] = 7
+        lines = gen.drift_lines(current, base)
+        self.assertTrue(any("基线里没有指标键 [params]" in ln for ln in lines), lines)
+
+    def test_baseline_only_key_raises_drift(self) -> None:
+        """反方向：基线里有、当前测量不出的键，也是口径变了 → 红。"""
+        gen = load_gen()
+        body = json.loads(BASE.read_text(encoding="utf-8"))
+        base = json.loads(json.dumps(body))
+        victim = sorted(base["files"])[0]
+        base["files"][victim]["halstead"] = 100
+        lines = gen.drift_lines(body, base)
+        self.assertTrue(any("基线有指标键 [halstead]" in ln for ln in lines), lines)
+
+    def test_schema_change_raises_drift(self) -> None:
+        """schema 字符串变了（基线格式升级）也要红，不能悄悄按新格式读旧基线。"""
+        gen = load_gen()
+        body = json.loads(BASE.read_text(encoding="utf-8"))
+        base = json.loads(json.dumps(body))
+        base["schema"] = "quality_selfcheck/baseline-relative-v0"
+        lines = gen.drift_lines(body, base)
+        self.assertTrue(any("DRIFT schema" in ln for ln in lines), lines)
+
+    def test_new_metric_key_in_live_tool_is_red_end_to_end(self) -> None:
+        """端到端：真实跑 --check，用一个往测量结果里多塞新键的桩工具，必须 RC=1。
+
+        这条盖住的是「键集合两边都变了/一边多一个」时逐键 `!=` 摸不到的那层——
+        复核实测：桩注入 max_nesting_depth/params 时 --check 仍 drift=0（假绿）。
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            stub = Path(tmp) / "stub_tool.py"
+            stub.write_text(
+                "import importlib.util\n"
+                f"spec = importlib.util.spec_from_file_location('vendored', r'{VENDORED}')\n"
+                "m = importlib.util.module_from_spec(spec)\n"
+                "spec.loader.exec_module(m)\n"
+                "_scan = m.scan\n"
+                "def scan(roots, excludes):\n"
+                "    cur = _scan(roots, excludes)\n"
+                "    for data in cur['files'].values():\n"
+                "        data['max_nesting_depth'] = 99\n"
+                "    return cur\n"
+                "load_thresholds = m.load_thresholds\n"
+                "DEFAULT_THRESHOLDS = m.DEFAULT_THRESHOLDS\n"
+                "DEFAULT_EXCLUDES = m.DEFAULT_EXCLUDES\n"
+                "total_violations = m.total_violations\n"
+                "new_debt = m.new_debt\n"
+                "LIMITS = m.LIMITS\n"
+                "MAX_FILE_LINES = 600\n"
+                "THRESHOLDS_SHA256 = ''\n",
+                encoding="utf-8")
+            env = dict(os.environ)
+            env["QUALITY_SELFCHECK"] = str(stub)
+            r = subprocess.run([sys.executable, str(GEN), "--check"],
+                               capture_output=True, text=True, cwd=str(REPO), env=env)
+            self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+            self.assertIn("基线里没有指标键 [max_nesting_depth]", r.stdout)
 
     def test_missing_tool_exits_2_and_writes_nothing(self) -> None:
         """工具不可用 → 退出码 2，且不落盘（不写空基线冒充绿）。"""

@@ -7,6 +7,11 @@
 永远绿（复核实测：往 docs 里加 `README.md:9` 假引用，检查照样 pass）。
 现在第二遍反向扫描：docs 里出现的每个仓内引用（`README.md:NNN` 及同行的 `:NNN`
 简写）都必须登记；未登记默认 FAIL，`--warn-unregistered` 可临时降为 WARN。
+还有一种漏法：文档指向一个**根本不存在的文件**（复核实测：往 docs 里写
+`docs/gone.md:99`，当时返回 None 当成「别的仓的文件」静默跳过，照样 pass）。
+现在这类引用单独计数 `MISSING-TARGET` 并判红——指向别的仓必须同行写
+「plugins 仓」/「上游仓」等标记，否则一律按本仓引用核对；这一项不受
+`--warn-unregistered` 降级（它不是「没登记」，是锚点本身是假的）。
 
 用法：
   python3 tools/check_citations.py                     # 正向 + 反向，全绿才 exit 0
@@ -79,7 +84,11 @@ def repo_md_files(repo: str) -> list[str]:
 
 
 def cite_target(candidate: str, repo: str, prefix: str) -> str | None:
-    """把一个反引号内容解析成本仓文件名；不属于本仓/指向别的仓时返回 None。"""
+    """把一个反引号内容解析成本仓文件名；不属于本仓/指向别的仓时返回 None。
+
+    注意：文件在本仓不存在时这里也返回 None（历史行为），**不许拿它当「不用管」**——
+    这种引用由 missing_target() 单独挑出来判红。
+    """
     fm = FILE_LINE_RE.match(candidate)
     if fm:
         name = fm.group("file")
@@ -92,9 +101,27 @@ def cite_target(candidate: str, repo: str, prefix: str) -> str | None:
     return None
 
 
-def line_citations(line: str, repo: str) -> list[tuple[str, int]]:
-    """抽出单行里的仓内引用（`:NNN` 简写沿用同行最后一个文件）。"""
+def missing_target(candidate: str, repo: str, prefix: str) -> str | None:
+    """反引号里 `path:NNN` 在本仓不存在、同行又没声明「这是别的仓的文件」→ 返回 `path:NNN`。
+
+    为什么判红：路径不存在 + 没写外部标记，读者只会去本仓找那个文件，找不到——
+    就是假锚点。指向别的仓必须写 EXTERNAL_MARKERS 里的标记（GLOSSARY 的写法）。
+    """
+    fm = FILE_LINE_RE.match(candidate)
+    if fm is None:
+        return None
+    name = fm.group("file")
+    if os.path.exists(os.path.join(repo, name)):
+        return None
+    if any(marker in prefix for marker in EXTERNAL_MARKERS):
+        return None
+    return f"{name}:{fm.group('n')}"
+
+
+def line_citations(line: str, repo: str) -> tuple[list[tuple[str, int]], list[str]]:
+    """抽出单行里的仓内引用（`:NNN` 简写沿用同行最后一个文件）+ 指向不存在文件的引用。"""
     refs: list[tuple[str, int]] = []
+    missing: list[str] = []
     last_file = None
     for match in BACKTICK_RE.finditer(line):
         cand = match.group(1).strip()
@@ -103,16 +130,21 @@ def line_citations(line: str, repo: str) -> list[tuple[str, int]]:
             last_file = cite_target(cand, repo, line[: match.start()])
             if last_file is not None:
                 refs.append((last_file, int(fm.group("n"))))
+            else:
+                gone = missing_target(cand, repo, line[: match.start()])
+                if gone is not None:
+                    missing.append(gone)
             continue
         bm = BARE_LINE_RE.match(cand)
         if bm is not None and last_file is not None:
             refs.append((last_file, int(bm.group("n"))))
-    return refs
+    return refs, missing
 
 
-def scan_docs(repo: str, registered: set) -> tuple[list, int]:
-    """反向扫描：文档里出现、但 TSV 没登记的仓内引用。返回 (未登记列表, 扫过的 md 数)。"""
+def scan_docs(repo: str, registered: set) -> tuple[list, list, int]:
+    """反向扫描。返回 (未登记列表, 指向不存在文件的列表, 扫过的 md 数)。"""
     unregistered: list = []
+    missing: list = []
     files = repo_md_files(repo)
     for rel in files:
         text = open(os.path.join(repo, rel), encoding="utf-8").read()
@@ -123,10 +155,13 @@ def scan_docs(repo: str, registered: set) -> tuple[list, int]:
                 continue
             if in_fence:
                 continue
-            for name, num in line_citations(line, repo):
+            refs, gone_here = line_citations(line, repo)
+            for cite in gone_here:
+                missing.append((rel, lineno, cite))
+            for name, num in refs:
                 if (name, num) not in registered:
                     unregistered.append((rel, lineno, f"{name}:{num}"))
-    return unregistered, len(files)
+    return unregistered, missing, len(files)
 
 
 def check_rows(repo: str, rows: list[tuple[str, int, str]]) -> tuple[int, list[str]]:
@@ -159,36 +194,49 @@ def env_problem(repo: str, tsv: str) -> str | None:
     return None
 
 
-def verdict(bad: int, unregistered: list, warn_unregistered: bool) -> int:
+def verdict(bad: int, unregistered: list, missing: list, warn_unregistered: bool) -> int:
     if bad:
+        return 1
+    if missing:
+        # 指向不存在的文件 = 假锚点，不受 --warn-unregistered 降级
         return 1
     if unregistered and not warn_unregistered:
         return 1
     return 0
 
 
-def report_scan_only(unregistered: list, scanned: int, warn_unregistered: bool) -> int:
+def print_missing(missing: list) -> None:
+    for doc, lineno, cite in missing:
+        print(f"MISSING-TARGET {doc}:{lineno}  {cite}  文件不存在且同行无外部仓标记")
+
+
+def report_scan_only(unregistered: list, missing: list, scanned: int, warn_unregistered: bool) -> int:
+    print_missing(missing)
     for doc, lineno, cite in unregistered:
         print(f"UNREGISTERED {doc}:{lineno}  {cite}")
-    print(f"docs={scanned} unregistered={len(unregistered)}")
+    print(f"docs={scanned} unregistered={len(unregistered)} missing={len(missing)}")
+    if missing:
+        return 1
     return 0 if (not unregistered or warn_unregistered) else 1
 
 
 def run_checks(args: argparse.Namespace, repo: str, rows: list, malformed: int = 0) -> int:
     registered = {(f, n) for f, n, _ in rows}
-    unregistered, scanned = scan_docs(repo, registered)
+    unregistered, missing, scanned = scan_docs(repo, registered)
     if args.scan_docs:
-        rc = report_scan_only(unregistered, scanned, args.warn_unregistered)
+        rc = report_scan_only(unregistered, missing, scanned, args.warn_unregistered)
         return 1 if malformed and rc == 0 else rc
     bad, detail = check_rows(repo, rows)
     for line in detail:
         print(line)
+    print_missing(missing)
     for doc, lineno, cite in unregistered:
         print(f"UNREGISTERED {doc}:{lineno}  {cite}")
-    print(f"citations={len(rows)} fail={bad} malformed={malformed} docs={scanned} unregistered={len(unregistered)}")
+    print(f"citations={len(rows)} fail={bad} malformed={malformed} docs={scanned} "
+          f"unregistered={len(unregistered)} missing={len(missing)}")
     if malformed:
         print(f"FAIL 登记表有 {malformed} 行格式坏——这些行没被核对，检查失效，不能绿")
-    return verdict(bad, unregistered, args.warn_unregistered) or (1 if malformed else 0)
+    return verdict(bad, unregistered, missing, args.warn_unregistered) or (1 if malformed else 0)
 
 
 def parse_args() -> argparse.Namespace:

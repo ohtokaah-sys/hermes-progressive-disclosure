@@ -2,7 +2,8 @@
 # + README 发布表路径存在性 + 结构债基线不漂 + 真跑的单测。依赖：只有 python3 标准库（不用 pytest，不要求 pip install）。
 .PHONY: ci check citations release-files test list baseline baseline-check
 
-# 一条命令跑全部检查（ci 与 check 等价，check 是给习惯 `make check` 的人留的别名）。
+# 一条命令跑全部检查：citations + release-files + test（真跑单测）+ baseline-check（基线不漂），四步依次跑。
+# `make check` 只是前两步（引用核对 + 发布文件表）——**不是** ci 的别名，别再把两者当等价。
 # 基线漂移检查必须进 ci：否则 make baseline 重新写盘后没有任何东西能证明「数字只降不升」。
 ci: check test baseline-check
 

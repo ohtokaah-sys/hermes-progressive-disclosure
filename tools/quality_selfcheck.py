@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Small, standard-library-only quality gate for Python source files."""
 
-# 两条口径不许丢（2026-12-11 小D 授权）：①阈值不写死 —— 读 qing-plugins/tools/quality_thresholds.json
+# 两条口径不许丢（2026-12-11 本仓维护口径，改动须过评审）：①阈值不写死 —— 读 qing-plugins/tools/quality_thresholds.json
 # 的 values.max_*，sha256 记入基线 meta，读不到才用兜底默认值且 stderr 出声；②基线只降不升 ——
 # --record 拒收任何上调/新债（NEW-PATH-DEBT / RAISED / TOTAL-RAISED），violations 总量也不许涨。
 import argparse

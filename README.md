@@ -220,18 +220,23 @@ Capabilities come from [hermes-capability-forest](https://github.com/ohtokaah-sy
 
 | Path | Purpose |
 |------|---------|
-| `src/progressive-disclosure.patch` | Injection layering + per-turn retrieval (patch against upstream) |
-| `src/memory-summary-indexed-prompt.patch` | Indexed rewrite of the summary prompt |
+| `src/progressive-disclosure.patch` | Injection layering + per-turn retrieval (patch against upstream) — **reference only**: `git apply --check` fails on it (`corrupt patch at line 105`), so it is not an applicable patch; read it as a design record |
+| `src/memory-summary-indexed-prompt.md` | Indexed rewrite of the summary prompt — a **prompt spec**, not a diff (`git apply` does not apply here; read it, don't apply it) |
 | `guards/check_cron_doc.sh` | Cron list vs docs cross-check (alerts and `exit 1` on drift; blocks no writes) |
 | `guards/check_plugin_stars.sh` | Star / open-issue change monitor for the public repos (`gh api` + `jq`); reports drift, blocks nothing |
 | `templates/MEMORY_CONSTRAINTS.txt` | Constraints that must survive compaction |
 | `examples/SOUL-compressed.md` | Structure example of a compacted SOUL (skeleton, 2.5KB; the real instance, 239KB → 34KB, is not published) <!-- 口径† --> |
 | `docs/GLOSSARY.md` | 14 terms used across these repos, each pinned to one meaning |
 | `docs/COMPARISON.md` | Where this sits vs NeMo Guardrails / Portkey / Preloop / OpenClaw — and when not to use this repo |
-| `tools/check_citations.py` + `tools/citations.tsv` | Both directions: registered rows must contain the claimed text; citations in docs that are not registered fail by default (`--warn-unregistered` downgrades) |
+| `tools/check_citations.py` + `tools/citations.tsv` | Both directions: registered rows must contain the claimed text; citations in docs that are not registered fail by default (`--warn-unregistered` downgrades). A doc pointing at a file **that does not exist in this repo** (and carries no external-repo marker on the same line) is counted separately as `MISSING-TARGET` and always fails — `--warn-unregistered` does not downgrade it |
 | `tools/check_release_files.py` | Release-table check: every path listed in this table must exist in the repo; **an empty/missing table also fails** (exit 1 = missing path, exit 2 = table absent/empty; `make ci` fails on both) |
 | `ADOPTION.md` | Adoption matrix (desensitized; cells without evidence say 待补充, never a guess) |
-| `Makefile` | `make ci` (= `make check`) — runs the citation check and the release-files check |
+| `Makefile` | Check entry: `make ci` runs **four** steps in order — citation check, release-files check, `make test` (a real unittest run; the case count is whatever its `Ran N tests` line reports), `make baseline-check` (the structural-debt baseline must not drift; drift = exit 1). `make check` is only the first two — **not** an alias of `ci` |
+
+Every count in this table is read from the output of the command, not from the table itself: `make ci`
+prints `citations=`, `fail=`, `malformed=`, `docs=`, `unregistered=`, `missing=`,
+`release_table_paths=`, `Ran N tests` and `CHECK files=… drift=…` — the output wins over any number
+written here.
 
 Runtime files (`agent/prompt_builder.py`, `tools/memory_tool.py`, `cron/scheduler.py`, `soul_change_detector.sh`) belong to the upstream code and a private deployment; they are not part of this repository. This repo ships patches, guards, templates, docs, check tools and an adoption note — nothing else.
 
@@ -462,8 +467,8 @@ wc -c ~/.hermes/SOUL.md ~/.hermes/memories/MEMORY.md ~/.hermes/memories/USER.md
 
 | 路径 | 用途 |
 |------|------|
-| `src/progressive-disclosure.patch` | 分层注入 + 逐轮检索（对上游打补丁） |
-| `src/memory-summary-indexed-prompt.patch` | 摘要提示词索引化重写 |
+| `src/progressive-disclosure.patch` | 分层注入 + 逐轮检索（对上游打补丁）——**仅作参考**：`git apply --check` 在它身上失败（`corrupt patch at line 105`），不是可应用补丁，按设计记录读 |
+| `src/memory-summary-indexed-prompt.md` | 摘要提示词索引化重写——**提示词规格文档，不是 diff**（`git apply` 不适用；只读，别拿去打） |
 | （未包含）回归执行器 | 原 `tools/run_tests.py` 与**私有回归** Makefile 未随本发布提供；正文描述的用例需自备 runner。仓根 `Makefile` 不是那个回归文件——它是本仓的检查入口（见本节末两行） |
 | `guards/check_cron_doc.sh` | cron 清单与文档的机械比对示例（漂移即告警并 `exit 1`；只报告，不阻断写入） |
 | `guards/check_plugin_stars.sh` | 公开仓星标 / issue 变化监控示例（`gh api`+`jq`；只报告，不阻断） |
@@ -471,10 +476,14 @@ wc -c ~/.hermes/SOUL.md ~/.hermes/memories/MEMORY.md ~/.hermes/memories/USER.md
 | `examples/SOUL-compressed.md` | 压缩后 SOUL 的**结构示例**（骨架，2.5KB，非真实实例） <!-- 口径† --> |
 | `docs/GLOSSARY.md` | 14 个跨仓术语，一词一义 |
 | `docs/COMPARISON.md` | 与 NeMo Guardrails / Portkey / Preloop / OpenClaw 的分层位置，以及「什么情况下不该用本仓」 |
-| `tools/check_citations.py` + `tools/citations.tsv` | 双向核对：登记行是否真含声称内容；文档里未登记的引用默认判红（`--warn-unregistered` 可降级） |
+| `tools/check_citations.py` + `tools/citations.tsv` | 双向核对：登记行是否真含声称内容；文档里未登记的引用默认判红（`--warn-unregistered` 可降级）。文档指向**本仓不存在**的文件、同行又没写外部仓标记 → 单列 `MISSING-TARGET` 判红，`--warn-unregistered` 不降级 |
 | `tools/check_release_files.py` | 发布文件表核对：表里列出的每个路径必须真实存在；**表为空/小节缺失也判红**（exit 1=路径缺失，exit 2=表缺失/解析到 0 个路径，两者都让 `make ci` 红） |
-| `Makefile` | 检查入口：`make ci`（= `make check`）跑引用核对 + 发布文件表核对；`make list` 列出登记条目 |
+| `Makefile` | 检查入口：`make ci` 依次跑**四步** = 引用核对 + 发布文件表核对 + `make test`（真跑单测，用例数取回显 `Ran N tests`）+ `make baseline-check`（结构债基线不许漂，漂了 exit 1）；`make check` 只是前两步，**不是** ci 的别名；`make list` 列出登记条目 |
 | `ADOPTION.md` | 采用矩阵（脱敏；无证据的格子写「待补充」，不填估算值） |
+
+本节所有数字一律取命令回显，不取本表：`make ci` 依次打出 `citations=`、`fail=`、`malformed=`、
+`docs=`、`unregistered=`、`missing=`、`release_table_paths=`、`Ran N tests`、`CHECK files=… drift=…`；
+表里写死的数字只当示例，**回显优先**。
 
 运行时文件（`agent/prompt_builder.py`、`tools/memory_tool.py`、`agent/system_prompt.py`、
 `cron/scheduler.py`）属于上游代码与私有部署，**不在本仓库**；本仓只发补丁、守卫、模板、文档、检查脚本与采用说明，别的都不发。
