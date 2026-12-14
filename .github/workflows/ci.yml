@@ -1,0 +1,24 @@
+name: ci
+
+# 单仓自足：check_citations.py 只读本仓文档与 tools/citations.tsv，不依赖同级仓。
+# 跨仓引用（forest 的锚点指向本仓路径）由 forest 仓的 cross-repo-anchors job 反向核对。
+on:
+  push:
+  pull_request:
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 声明依赖（make / git / python / PyYAML）
+        run: |
+          make --version | head -1
+          git --version
+          python -V
+          python -m pip install --quiet pyyaml && python -c "import yaml; print('pyyaml', yaml.__version__)"
+      - name: make ci（引用锚点 + 发布表路径）
+        run: make ci
