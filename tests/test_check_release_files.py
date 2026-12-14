@@ -80,6 +80,41 @@ class ReleaseFilesCase(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("missing=0", r.stdout)
 
+    def test_multiline_comment_block_does_not_count(self) -> None:
+        """跨行 HTML 注释里的幽灵路径不许被当成表行（防 `if in_comment:` 被改成 `if False:`）。
+
+        单行 `<!-- ... -->` 走的是「行内同时有起止标记」那条分支；只有跨行注释才经过 in_comment 状态。
+        """
+        repo = build_repo(self.tmp / "repo", "| `tools/x.py` | 工具 |",
+                          "<!--\n| `docs/ghost.md` | 跨行注释里的幽灵 |\n-->")
+        r = run(["--repo", str(repo)])
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)   # 唯一的表行被注释掉了 → 空表
+        self.assertIn("发布表为空", r.stdout)
+
+    def test_root_level_path_without_slash_is_checked(self) -> None:
+        """没写斜杠的根目录文件（LICENSE）同样必须存在（B7 口径，防只判含 `/` 的实现）。"""
+        repo = build_repo(self.tmp / "repo", "| `tools/x.py` | 工具 |", "| `LICENSE` | 根目录文件 |")
+        r = run(["--repo", str(repo)])
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("LICENSE", r.stdout)
+        (repo / "LICENSE").write_text("MIT\n", encoding="utf-8")
+        r2 = run(["--repo", str(repo)])
+        self.assertEqual(r2.returncode, 0, r2.stdout + r2.stderr)
+
+    def test_missing_repo_is_exit_2(self) -> None:
+        """--repo 指错目录 = 环境问题 → 2，别让人误以为 README 内容坏了。"""
+        r = run(["--repo", str(self.tmp / "no-such-repo")])
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn("目标仓不存在", r.stdout)
+
+    def test_readme_missing_is_exit_1(self) -> None:
+        """仓在、README 不在 → 1（真红）。"""
+        repo = build_repo(self.tmp / "repo", "| `tools/x.py` | 工具 |", "| `tools/x.py` | x |")
+        (repo / "README.md").unlink()
+        r = run(["--repo", str(repo)])
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("README 缺失", r.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

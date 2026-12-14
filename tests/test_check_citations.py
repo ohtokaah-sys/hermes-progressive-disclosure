@@ -117,6 +117,46 @@ class CitationsCase(unittest.TestCase):
         r = run(["--repo", str(repo), "--file", str(tsv)])
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
+    def test_bad_row_alone_is_red(self) -> None:
+        """唯一失败原因就是 bad>0 的用例（防 `if bad:` 被改成 `if False:` 后仍然全绿）。
+
+        上面 test_wrong_fragment_is_red 的仓里有 docs/COMPARISON.md 的未登记引用，
+        即使 verdict 的 `if bad:` 被短路，红仍然来自 unregistered——覆盖不到 bad 这条。
+        这里把 docs 清空，让「对不上」成为唯一红因。
+        """
+        repo = build_repo(self.tmp / "repo")
+        (repo / "docs" / "COMPARISON.md").unlink()
+        tsv = write_tsv(repo, ["README.md\t3\tgamma"])   # 该行实际是 alpha
+        r = run(["--repo", str(repo), "--file", str(tsv)])
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("fail=1", r.stdout)
+        self.assertIn("unregistered=0", r.stdout)
+
+    def test_malformed_registry_row_is_red(self) -> None:
+        """登记表有格式坏行 = 那一行没被核对，检查失效 → FAIL + RC=1，WARN 文案保留。"""
+        repo = build_repo(self.tmp / "repo")
+        tsv = write_tsv(repo, GOOD_ROWS + ["这一行没有两个制表符"])
+        r = run(["--repo", str(repo), "--file", str(tsv)])
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("WARN 格式不对，已跳过", r.stdout)
+        self.assertIn("malformed=1", r.stdout)
+        self.assertIn("FAIL 登记表有 1 行格式坏", r.stdout)
+
+    def test_scan_docs_unregistered_is_red(self) -> None:
+        """反向扫描单独跑也必须出声（防 report_scan_only 的 `else 1` 被改成 `else 0`）。"""
+        repo = build_repo(self.tmp / "repo")
+        tsv = write_tsv(repo, GOOD_ROWS)
+        (repo / "docs" / "EXTRA.md").write_text("新写的引用 `README.md:2` 从没登记过。\n", encoding="utf-8")
+        r = run(["--repo", str(repo), "--file", str(tsv), "--scan-docs"])
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("UNREGISTERED docs/EXTRA.md", r.stdout)
+
+    def test_scan_docs_clean_is_green(self) -> None:
+        repo = build_repo(self.tmp / "repo")
+        tsv = write_tsv(repo, GOOD_ROWS)
+        r = run(["--repo", str(repo), "--file", str(tsv), "--scan-docs"])
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

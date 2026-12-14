@@ -1,9 +1,10 @@
 # 唯一检查入口：引用锚点核对（正向：登记行是否真对得上；反向：文档里的仓内引用是否都已登记）
-# + README 发布表路径存在性 + 真跑的单测。依赖：只有 python3 标准库（不用 pytest，不要求 pip install）。
-.PHONY: ci check citations release-files test list baseline
+# + README 发布表路径存在性 + 结构债基线不漂 + 真跑的单测。依赖：只有 python3 标准库（不用 pytest，不要求 pip install）。
+.PHONY: ci check citations release-files test list baseline baseline-check
 
-# 一条命令跑全部检查（ci 与 check 等价，check 是给习惯 `make check` 的人留的别名）
-ci: check test
+# 一条命令跑全部检查（ci 与 check 等价，check 是给习惯 `make check` 的人留的别名）。
+# 基线漂移检查必须进 ci：否则 make baseline 重新写盘后没有任何东西能证明「数字只降不升」。
+ci: check test baseline-check
 
 check: citations release-files
 
@@ -22,6 +23,10 @@ test:
 # 重新测量结构债基线（数字只由命令产出，禁手改）
 baseline:
 	python3 tools/gen_quality_baseline.py
+
+# 只比对已提交基线，不写盘：漂移 exit 1，工具不可用 exit 2
+baseline-check:
+	python3 tools/gen_quality_baseline.py --check
 
 list:
 	python3 tools/check_citations.py --list

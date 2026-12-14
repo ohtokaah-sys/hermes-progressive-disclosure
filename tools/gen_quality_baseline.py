@@ -15,8 +15,8 @@
     python3 tools/gen_quality_baseline.py            # 重新测量并写盘
     python3 tools/gen_quality_baseline.py --check    # 只比对已提交基线，漂移即 exit 1
 环境变量：
-    QUALITY_SELFCHECK  共享质量工具路径（默认 ~/DSH_kaah/xq_monitor/xd_audit/quality_selfcheck.py）
-退出码：0=写盘成功/无漂移；1=漂移；2=质量工具不可用（此时不写盘，避免写出空基线冒充绿）
+    QUALITY_SELFCHECK  质量工具路径（默认本仓 tools/quality_selfcheck.py 这份 vendored 副本）
+退出码：0=写盘成功/无漂移；1=漂移；2=环境或质量工具不可用（此时不写盘，避免写出空基线冒充绿）
 """
 from __future__ import annotations
 
@@ -24,43 +24,53 @@ import argparse
 import importlib.util
 import json
 import os
+import sys
 from datetime import datetime
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 OUT = os.path.join(HERE, "quality_baseline.json")
 TOOL_ENV = "QUALITY_SELFCHECK"
-DEFAULT_TOOL = os.path.expanduser("~/DSH_kaah/xq_monitor/xd_audit/quality_selfcheck.py")
+VENDORED_TOOL = os.path.join(HERE, "quality_selfcheck.py")
+DEFAULT_TOOL = VENDORED_TOOL   # clone 即自带，不依赖本机目录；QUALITY_SELFCHECK 可覆盖
 ROOTS = ("tools", "src")          # 只统计本仓定制代码；tests/ 由 B5 的硬阈值兜底
 FUNC_KEYS = ("length", "nesting", "ccn")
 SCHEMA = "quality_selfcheck/baseline-relative-v1"
 NOTE = (
-    "键为仓内相对路径（不写本机绝对路径，避免隐私泄露）。共享工具 quality_selfcheck 按绝对路径查基线，"
-    "因此本文件的逐文件条目在 B5 里不参与匹配——B5 靠硬阈值判红绿；逐文件「只降不升」由 "
-    "tests/test_quality_baseline.py 在 make test 里按相对键真比对。数字全部由本脚本测量产出，禁手改。"
+    "键为仓内相对路径（不写本机绝对路径，避免隐私泄露）。质量工具已 vendored 到本仓 "
+    "tools/quality_selfcheck.py（见 tools/NOTICE.md），B5 基线检查用的是外部工作区那一份、"
+    "按绝对路径查基线，因此本文件的逐文件条目在 B5 里不参与匹配——B5 靠硬阈值判红绿；"
+    "逐文件「逐键 !=」比对由 tests/test_quality_baseline.py 在 make test / make baseline-check 里按相对键真比对。"
+    "数字全部由本脚本测量产出，禁手改。"
 )
 
 
+def fail(message: str, code: int = 1) -> SystemExit:
+    """统一失败出口：人话进 stderr，退出码按口径给（2 = 环境/工具不可用，不写盘）。"""
+    print(message, file=sys.stderr)
+    return SystemExit(code)
+
+
 def import_tool(path: str):
-    """按路径加载共享质量工具（不装包、不复制代码，避免两份口径漂移）。"""
+    """按路径加载质量工具（默认本仓 vendored 副本；不装包，避免两份口径漂移）。"""
     spec = importlib.util.spec_from_file_location("quality_selfcheck_shared", path)
     if spec is None or spec.loader is None:
-        raise SystemExit(f"FAIL 质量工具无法加载：{path}")
+        raise fail(f"FAIL 质量工具无法加载：{path}", 2)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
 
 def measure() -> dict:
-    """跑共享工具扫 tools/ 与 src/，返回相对键的基线体（含实测 totals 与 meta）。"""
+    """跑质量工具扫 tools/ 与 src/，返回相对键的基线体（含实测 totals 与 meta）。"""
     tool = os.environ.get(TOOL_ENV) or DEFAULT_TOOL
     if not os.path.isfile(tool):
-        raise SystemExit(f"FAIL 质量工具不可用：{tool}（用 {TOOL_ENV} 指定路径）")
+        raise fail(f"FAIL 质量工具不可用：{tool}（用 {TOOL_ENV} 指定路径）", 2)
     qs = import_tool(tool)
     qs.load_thresholds(qs.DEFAULT_THRESHOLDS)
     roots = [os.path.join(ROOT, name) for name in ROOTS if os.path.isdir(os.path.join(ROOT, name))]
     if not roots:
-        raise SystemExit("FAIL tools/ 与 src/ 都不存在，无从测量")
+        raise fail("FAIL tools/ 与 src/ 都不存在，无从测量", 2)
     current = qs.scan(roots, qs.DEFAULT_EXCLUDES)
     files = {os.path.relpath(abs_path, ROOT).replace(os.sep, "/"): data
              for abs_path, data in current["files"].items()}
@@ -93,39 +103,58 @@ def write_body(body: dict) -> None:
 
 
 def drift_file(rel: str, data: dict, old: dict) -> list[str]:
-    """单文件对基线的漂移：文件行数、函数三指标、裸 except 只降不升。"""
+    """单文件对基线的漂移：**逐键 `!=`**（不是 `>`）——变差要红，变好也要红。
+
+    变好同样红：基线是「已评审过的口径」，数字动了就必须重跑 make baseline 并在 commit 里说明，
+    否则谁也说不清这次下降是修好了还是量歪了。
+    """
     out = []
-    if data["file_lines"] > old.get("file_lines", 0):
+    if data["file_lines"] != old.get("file_lines"):
         out.append(f"DRIFT {rel}: file_lines {old.get('file_lines')}->{data['file_lines']}")
     old_funcs = old.get("funcs") or {}
+    for name in sorted(set(old_funcs) - set(data["funcs"])):
+        out.append(f"DRIFT {rel}: 函数 [{name}] 基线里有、当前扫不到")
     for name, func in data["funcs"].items():
         base = old_funcs.get(name)
         if base is None:
+            out.append(f"DRIFT {rel}: 基线外新增函数 [{name}]")
             continue
         out += [f"DRIFT {rel}: func_{key}[{name}] {base.get(key)}->{func[key]}"
-                for key in FUNC_KEYS if func[key] > base.get(key, 0)]
-    if data["wide_except"] > old.get("wide_except", 0):
+                for key in FUNC_KEYS if func[key] != base.get(key)]
+    if data["wide_except"] != old.get("wide_except"):
         out.append(f"DRIFT {rel}: wide_except {old.get('wide_except')}->{data['wide_except']}")
     return out
 
 
 def drift_new_file(rel: str, data: dict, qs) -> list[str]:
-    return [f"DRIFT {rel}: 基线外新增文件已带债 {item}" for item in qs.new_debt(data)]
+    """基线外新增文件：文件集合变了就是漂移（不管有没有债），有债再附明细。"""
+    out = [f"DRIFT {rel}: 基线里没有这个文件（新增文件也必须重跑 make baseline）"]
+    out += [f"DRIFT {rel}: 新增文件已带债 {item}" for item in qs.new_debt(data)]
+    return out
 
 
 def drift_lines(body: dict, base: dict) -> list[str]:
-    """当前实测 vs 已提交基线：返回漂移明细（空 = 无漂移）。"""
+    """当前实测 vs 已提交基线：返回漂移明细（空 = 无漂移）。
+
+    口径（B2）：文件集合必须两边一致（新增、消失都出声）；逐文件指标**逐键 !=**（变差红、变好也红）；
+    debt_totals 的 violations / files / wide_except_handlers 要求**严格相等**
+    （总量变动=口径变了，必须重新跑 make baseline 并在 commit 里说明，不许悄悄漂）。
+    """
     qs = import_tool(os.environ.get(TOOL_ENV) or DEFAULT_TOOL)
     base_files = base.get("files") or {}
     out: list[str] = []
+    for rel in sorted(set(base_files) - set(body["files"])):
+        out.append(f"DRIFT {rel}: 基线里有、当前扫不到（文件被删/改名/移出扫描根）")
     for rel in sorted(body["files"]):
         data = body["files"][rel]
         old = base_files.get(rel)
         out += drift_new_file(rel, data, qs) if old is None else drift_file(rel, data, old)
-    base_total = int((base.get("debt_totals") or {}).get("violations", -1))
-    now_total = int(body["debt_totals"]["violations"])
-    if 0 <= base_total < now_total:
-        out.append(f"DRIFT 总量 violations {base_total}->{now_total}（只降不升）")
+    base_totals = base.get("debt_totals") or {}
+    for key in ("violations", "files", "wide_except_handlers"):
+        old_v = base_totals.get(key)
+        now_v = body["debt_totals"][key]
+        if old_v != now_v:
+            out.append(f"DRIFT 总量 {key} {old_v}->{now_v}（严格相等口径：要改就重跑 make baseline）")
     return out
 
 

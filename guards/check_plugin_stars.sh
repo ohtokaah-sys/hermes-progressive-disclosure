@@ -7,6 +7,8 @@
 # hermes-plugin-memory-summary / hermes-plugin-l0-safety-guard / hermes-plugin-conclusion-anchor
 # 无变化 → 静默退出 (exit 0, stdout empty → cron 不推送)
 # 有变化 → 输出报告 (stdout → cron 推送微信)
+# 有仓查不到（gh 失败/网络/限流）→ 往 stderr 打人话 + exit 1（不许静默绿：查不到 ≠ 没变化），
+#   且不把查不到的仓写进 state（否则下次会把 0→N 误报成「有变化」）
 set -e
 
 STATE_FILE="$HOME/.hermes/state/plugin-stats.json"
@@ -18,19 +20,7 @@ REPOS=(
     "ohtokaah-sys/hermes-capability-forest"
 )
 
-# 获取当前数据
-declare -A curr_stars curr_issues
-for repo in "${REPOS[@]}"; do
-    data=$(gh api "repos/$repo" --jq '{stars: .stargazers_count, issues: .open_issues_count}' 2>/dev/null)
-    if [ -z "$data" ]; then
-        echo "⚠️ 无法查询 $repo" >&2
-        continue
-    fi
-    curr_stars["$repo"]=$(echo "$data" | jq -r '.stars')
-    curr_issues["$repo"]=$(echo "$data" | jq -r '.issues')
-done
-
-# 加载上次数据
+# 加载上次数据（先读，查失败的仓要沿用旧值）
 declare -A prev_stars prev_issues
 if [ -f "$STATE_FILE" ]; then
     for repo in "${REPOS[@]}"; do
@@ -40,11 +30,30 @@ if [ -f "$STATE_FILE" ]; then
     done
 fi
 
-# 对比
+# 获取当前数据
+declare -A curr_stars curr_issues
+failed=0
+failed_list=""
+for repo in "${REPOS[@]}"; do
+    if ! data=$(gh api "repos/$repo" --jq '{stars: .stargazers_count, issues: .open_issues_count}' 2>/dev/null); then
+        data=""
+    fi
+    if [ -z "$data" ]; then
+        echo "⚠️ 无法查询 $repo（gh 失败/网络/限流）——本次不判变化，退出码非 0" >&2
+        failed=$((failed + 1))
+        failed_list+=" $repo"
+        continue
+    fi
+    curr_stars["$repo"]=$(echo "$data" | jq -r '.stars')
+    curr_issues["$repo"]=$(echo "$data" | jq -r '.issues')
+done
+
+# 对比（查失败的仓跳过：查不到 ≠ 没变化，也不许拿 0 去比）
 changed=false
 report=""
 for repo in "${REPOS[@]}"; do
     short=$(basename "$repo")
+    [ -z "${curr_stars[$repo]+x}" ] && continue
     cs=${curr_stars["$repo"]:-0}
     ci=${curr_issues["$repo"]:-0}
     ps=${prev_stars["$repo"]:-0}
@@ -72,7 +81,10 @@ for repo in "${REPOS[@]}"; do
     short=$(basename "$repo")
     [ "$first" = false ] && json+=','
     first=false
-    json+="\"$short\":{\"stars\":${curr_stars[$repo]:-0},\"open_issues\":${curr_issues[$repo]:-0}}"
+    # 查失败的仓沿用旧值（不写 0，避免下次被误判成「有变化」）
+    ss=${curr_stars[$repo]:-${prev_stars[$repo]:-0}}
+    ii=${curr_issues[$repo]:-${prev_issues[$repo]:-0}}
+    json+="\"$short\":{\"stars\":$ss,\"open_issues\":$ii}"
 done
 json+='}}'
 echo "$json" > "$STATE_FILE"
@@ -81,6 +93,9 @@ echo "$json" > "$STATE_FILE"
 if [ "$changed" = true ]; then
     echo "📊 插件 repo 变化:"
     echo -e "$report"
-else
-    exit 0  # 静默
 fi
+if [ "$failed" -gt 0 ]; then
+    echo "FAIL ${failed} 个仓查不到：${failed_list}（本轮不做变化判断，请查 gh 认证/网络）" >&2
+    exit 1
+fi
+exit 0  # 静默（无变化）或已打印报告

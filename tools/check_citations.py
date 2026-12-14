@@ -20,8 +20,9 @@
 
 退出码：
   0 = 全对
-  1 = 检查不通过（对不上 / 未登记 / 登记表缺失 / 登记表为空）
-  2 = 目标仓不存在（环境问题，与「检查不通过」分开，便于调用方区分「环境没准备好」和「真红」）
+  1 = 检查不通过（对不上 / 未登记 / 登记表为空 / 登记表有格式坏行）
+  2 = 环境问题（目标仓不存在 / 登记表缺失）——与「检查不通过」分开，便于调用方区分
+      「环境没准备好」和「真红」
 
 登记格式（TSV，一行一条，制表符分隔）：<文件>\t<行号>\t<该行必须包含的片段>
 新增引用时同步加一行；改文档行号时这里也要跟着改，否则本检查会红——这正是目的。
@@ -48,8 +49,10 @@ BACKTICK_RE = re.compile(r"`([^`\n]+)`")
 EXTERNAL_MARKERS = ("plugins 仓", "qing-plugins", "能力地图仓", "上游仓")
 
 
-def load(path: str) -> list[tuple[str, int, str]]:
+def load(path: str) -> tuple[list[tuple[str, int, str]], int]:
+    """读登记表。返回 (条目, 格式坏行数)。坏行出声跳过，但调用方必须把坏行判红（见 main）。"""
     rows = []
+    malformed = 0
     with open(path, encoding="utf-8") as fh:
         for raw in fh:
             line = raw.rstrip("\n")
@@ -57,11 +60,12 @@ def load(path: str) -> list[tuple[str, int, str]]:
                 continue
             parts = line.split("\t")
             if len(parts) != 3 or not parts[1].strip().isdigit():
-                # 格式不对就跳过并出声；一条有效条目都没有时下面按「空表」判红（fail-closed）
+                # 格式不对：WARN 保留（说明跳过了哪一行），同时计数——坏行=检查失效，必须判红
                 print(f"WARN 格式不对，已跳过：{line!r}")
+                malformed += 1
                 continue
             rows.append((parts[0].strip(), int(parts[1]), parts[2]))
-    return rows
+    return rows, malformed
 
 
 def repo_md_files(repo: str) -> list[str]:
@@ -170,18 +174,21 @@ def report_scan_only(unregistered: list, scanned: int, warn_unregistered: bool) 
     return 0 if (not unregistered or warn_unregistered) else 1
 
 
-def run_checks(args: argparse.Namespace, repo: str, rows: list) -> int:
+def run_checks(args: argparse.Namespace, repo: str, rows: list, malformed: int = 0) -> int:
     registered = {(f, n) for f, n, _ in rows}
     unregistered, scanned = scan_docs(repo, registered)
     if args.scan_docs:
-        return report_scan_only(unregistered, scanned, args.warn_unregistered)
+        rc = report_scan_only(unregistered, scanned, args.warn_unregistered)
+        return 1 if malformed and rc == 0 else rc
     bad, detail = check_rows(repo, rows)
     for line in detail:
         print(line)
     for doc, lineno, cite in unregistered:
         print(f"UNREGISTERED {doc}:{lineno}  {cite}")
-    print(f"citations={len(rows)} fail={bad} docs={scanned} unregistered={len(unregistered)}")
-    return verdict(bad, unregistered, args.warn_unregistered)
+    print(f"citations={len(rows)} fail={bad} malformed={malformed} docs={scanned} unregistered={len(unregistered)}")
+    if malformed:
+        print(f"FAIL 登记表有 {malformed} 行格式坏——这些行没被核对，检查失效，不能绿")
+    return verdict(bad, unregistered, args.warn_unregistered) or (1 if malformed else 0)
 
 
 def parse_args() -> argparse.Namespace:
@@ -202,7 +209,7 @@ def main() -> int:
     if problem is not None:
         print(problem)
         return 2
-    rows = load(args.file)
+    rows, malformed = load(args.file)
     if not rows:
         # fail-closed：登记表清空等于检查失效，不能绿（--list/--scan-docs 同样按红处理）
         print(f"FAIL 登记表为空：{args.file}")
@@ -210,8 +217,9 @@ def main() -> int:
     if args.list:
         for name, num, frag in rows:
             print(f"{name}:{num}  {frag}")
-        return 0
-    return run_checks(args, repo, rows)
+        return 1 if malformed else 0
+    rc = run_checks(args, repo, rows, malformed)
+    return rc
 
 
 if __name__ == "__main__":

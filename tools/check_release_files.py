@@ -2,17 +2,19 @@
 """校验 README 的「Files in This Release / 本次发布的文件」表：表里列的每个路径都必须真存在。
 
 动机：这张表是外审最先看的东西，也是「说得有、仓里没有」的高发区（幽灵文件行出现过一次）。
-本脚本只管这张表：反引号里的第一列路径（支持 `a.py + b.tsv` 这种合并写法），
-跳过不含 `/` 的纯命令（如 `make citations`）。
-
-纸门防护（2026-12-13）：原实现 `return 0 if not missing else 1`——发布表被删空时
-checked=0、missing=0，返回 0，等于「一条没校验也算通过」。现在要求两个小节都在场
-且各自至少解析到 1 个路径：只清空其中一张表（半个检查静默通过）同样判红。
+本脚本只管这两张表：反引号里的第一列路径（支持 `a.py + b.tsv` 这种合并写法），
+表里列出的每个路径都判——不因为没写斜杠就放过（`LICENSE`、`Makefile` 同样要存在）；
+只跳过纯命令（含空格且不含 `/`，如 `make citations`）。
 
 用法：python3 tools/check_release_files.py [--repo <目录>]
 目标仓优先级：`--repo` > 环境变量 `PD_REPO` > 本脚本所在仓（tools/ 的上一级）。
 
-退出码：0=表内路径全部存在；1=有缺失；2=结构异常（小节缺失/为空/未解析到路径）。
+退出码：0=表内路径全部存在；1=有缺失或 README 缺失；2=环境/结构异常
+（目标仓不存在、小节缺失、小节为空、未解析到路径）。
+
+纸门防护（2026-12-13）：原实现 `return 0 if not missing else 1`——发布表被删空时
+checked=0、missing=0，返回 0，等于「一条没校验也算通过」。现在要求两个小节都在场
+且各自至少解析到 1 个路径：只清空其中一张表（半个检查静默通过）同样判红。
 """
 from __future__ import annotations
 
@@ -27,11 +29,19 @@ EXPECTED_SECTIONS = ("Files in This Release", "本次发布的文件")
 
 
 def paths_in_row(cell: str) -> list[str]:
+    """一行单元格 → 要校验的路径列表。含 `/` 的一律判；不含 `/` 的纯命令（带空格，如 `make citations`）跳过。
+
+    B7 口径：路径不因为「没写斜杠」就被放过——`LICENSE`、`Makefile` 这种同样必须存在。
+    判据只有一条：不像命令（命令一律含空格且不含 `/`）。
+    """
     out = []
     for piece in cell.split("+"):
-        cleaned = piece.strip().strip("`")
-        if "/" in cleaned:        # 只判「像路径」的；纯命令（make xxx）不判
-            out.append(cleaned)
+        cleaned = piece.strip().strip("`").strip()
+        if not cleaned:
+            continue
+        if " " in cleaned and "/" not in cleaned:   # 纯命令，不判
+            continue
+        out.append(cleaned)
     return out
 
 
@@ -109,6 +119,10 @@ def main() -> int:
     ap.add_argument("--repo", default=None, help="目标仓（默认取 PD_REPO，再退回本脚本所在仓）")
     args = ap.parse_args()
     root = args.repo or os.environ.get("PD_REPO") or ROOT
+    if not os.path.isdir(root):
+        # 环境问题与「表里有缺失」分开：--repo 指错目录时给 2，别让人以为是 README 的内容坏了
+        print(f"FAIL 目标仓不存在或不是目录：{root}")
+        return 2
     readme = os.path.join(root, "README.md")
     if not os.path.exists(readme):
         print(f"FAIL README 缺失：{readme}")
