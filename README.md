@@ -1,14 +1,14 @@
 # Progressive Disclosure for AI Agents
 
-> How we shrunk our agent's system prompt from 239KB to 34KB without losing a single behavioral constraint.
+> How we shrunk our agent's system prompt from 239KB to 34KB without losing a single behavioral constraint（口径†）.
 > 
 > **Stateless compression doesn't work for agent constitutions. Here's what does.**
 
-> **公开边界 · Public scope**
+> **公开边界 · Public scope**（**脱敏公开版 / desensitized public edition**：可识别细节已替换；脱敏处理可能造成信息损失，部分能力与效果无法在此复现或验证）
 > 公开：压缩方法论、分层注入补丁、约束清单模板与 grep/API 两类守卫写法、每条数字的口径与日期。
 > 不公开：运行时 Agent 源码（prompt 装配 / 记忆工具 / 调度器）、真实 SOUL/MEMORY/USER 全文、私有约束集（55 条，公开子集 25 条）、宿主配置与凭据。
-> 可复现：`templates/MEMORY_CONSTRAINTS.txt`（25 个键）可直接套用；`src/` 两个补丁可对照上游阅读；`guards/` 两个守卫（`check_cron_doc.sh`：grep+comm 的 cron 清单一致性闸；`check_plugin_stars.sh`：`gh api`+jq 的公开仓监控）给的是写法样例。
-> 不可复现：约束存活检查的脚本未随仓发布（正文只给判据）；239KB→34KB、日均 ¥33、24,579 轮次 0.016% 读取率都依赖私有宪法与单机账目。
+> 可复现：`templates/MEMORY_CONSTRAINTS.txt`（25 个键）可直接套用为你自己的清单——**只发清单，不发逐键存活检查脚本**（见下行「不可复现」）；`src/` 两个补丁可对照上游阅读；`guards/` 两个守卫给的是写法样例（`check_cron_doc.sh`：grep+comm 的 cron 清单比对，漂移即告警并 `exit 1`；`check_plugin_stars.sh`：`gh api`+jq 的星标 / issue 变化监控）——两者都不写仓库/运行时状态、不替运行时拦动作：`check_cron_doc.sh` 漂移时以 `exit 1` 返回非零（`--quick` 另推微信告警，判定标志先于分支初始化），`check_plugin_stars.sh` 无变化静默 `exit 0`、有变化只打印报告；**是否当门禁取决于调用方**，本仓不把它们列为 CI 门禁。
+> 不可复现：约束存活检查的脚本未随仓发布（正文只给判据）；239KB→34KB、日均 ¥33、24,579 轮次 0.016% 读取率都依赖私有宪法与单机账目。 本 README 中标注**口径†**的量值（文件字节数、百分比、轮次、金额等）均为 2026-10-28 单台生产机实测，原始账目未发布，脱敏后不可复现；未标注的数字随同句给出日期或命令。
 >
 > 术语：[docs/GLOSSARY.md](docs/GLOSSARY.md)（14 词）｜ 与 NeMo Guardrails / Portkey / Preloop / OpenClaw 的边界：[docs/COMPARISON.md](docs/COMPARISON.md)
 
@@ -20,10 +20,10 @@ AI agents accumulate rules. Over months of operation, our agent's behavioral con
 
 | File | Size | Lines |
 |------|------|-------|
-| SOUL.md (rules & identity) | 103KB | 1,398 |
-| MEMORY.md (context & preferences) | 61KB | 356 |
-| USER.md (user profile) | 75KB | 477 |
-| **Total per session** | **239KB** | **2,231** |
+| SOUL.md (rules & identity) | 103KB | 1,398 <!-- 口径† --> |
+| MEMORY.md (context & preferences) | 61KB | 356 <!-- 口径† --> |
+| USER.md (user profile) | 75KB | 477 <!-- 口径† --> |
+| **Total per session** | **239KB** | **2,231** <!-- 口径† --> |
 
 Every new conversation injected all of it. Our LLM API bill hit ¥100/day during development spikes — not from output, but from **cache-miss tokens**: when the system prompt prefix doesn't match the cache, you pay 120× more (¥3/M vs ¥0.025/M).
 
@@ -39,18 +39,18 @@ Three files, three strategies, one invariant: **mechanical verification guards e
 
 ```
                     ┌─────────────────────────────┐
-                    │     System Prompt (34KB)     │
+                    │     System Prompt (34KB)     │   ← 口径†
                     │  ┌───────────────────────┐   │
-                    │  │ SOUL.md v0.7.1 (7.3KB) │   │  ← Manually curated compression
+                    │  │ SOUL.md v0.7.1 (7.3KB) │   │  ← Manually curated compression · 口径†
                     │  │ "Converged Edition"    │   │    Rules grouped, examples stripped,
                     │  └───────────────────────┘   │    cross-references preserved
                     │  ┌───────────────────────┐   │
-                    │  │ MEMORY_SUMMARY (22KB)  │   │  ← LLM-generated summary
+                    │  │ MEMORY_SUMMARY (22KB)  │   │  ← LLM-generated summary · 口径†
                     │  │ Regenerated on MEMORY   │   │    Guard block appended mechanically
                     │  │ change + per-/new check │   │
                     │  └───────────────────────┘   │
                     │  ┌───────────────────────┐   │
-                    │  │ USER_SUMMARY (4.6KB)   │   │  ← LLM-generated summary
+                    │  │ USER_SUMMARY (4.6KB)   │   │  ← LLM-generated summary · 口径†
                     │  │ Regenerated on USER write │   │    YAML constraint guard enforces
                     │  │ + per-/new check         │   │
                     │  └───────────────────────┘   │
@@ -62,22 +62,22 @@ Three files, three strategies, one invariant: **mechanical verification guards e
 
 ### Layer 1: SOUL.md — Curated Compression
 
-The agent's behavioral rules are too important to trust to an LLM summary. We manually maintain a "converged edition" (~108 lines, 7.3KB) that preserves every rule reference while stripping examples and rationale.
+The agent's behavioral rules are too important to trust to an LLM summary. We manually maintain a "converged edition" (~108 lines, 7.3KB) that preserves every rule reference while stripping examples and rationale（口径†）.
 
 **Key insight**: SOUL rules are a closed set — they grow slowly and deliberately. A human-curated compression is cheaper and more reliable than an LLM one.
 
 ```python
 # prompt_builder.py — priority path
-soul_path = get_hermes_home() / "memories" / "SOUL.md"   # Compressed (7KB)
+soul_path = get_hermes_home() / "memories" / "SOUL.md"   # Compressed (7KB)（口径†）
 if not soul_path.exists():
-    soul_path = get_hermes_home() / "SOUL.md"              # Full (103KB) fallback
+    soul_path = get_hermes_home() / "SOUL.md"              # Full (103KB) fallback（口径†）
 ```
 
 A file watcher (`soul_change_detector.sh`) monitors the full version and alerts when it changes, so the compressed version stays in sync.
 
 ### Layer 2: MEMORY.md — LLM Summary + Mechanical Guard
 
-MEMORY grows organically — new facts, preferences, and context are added daily. We use a commercial LLM to generate a summary (~22KB) on every MEMORY write and on `/new` session refresh, but we don't trust it blindly.
+MEMORY grows organically — new facts, preferences, and context are added daily. We use a commercial LLM to generate a summary (~22KB) on every MEMORY write and on `/new` session refresh, but we don't trust it blindly（口径†）.
 
 **The Governance Decay Guard** is the key innovation:
 
@@ -96,13 +96,13 @@ WRITE-TIME (plugin hook)              READ-TIME (memory_tool.py)
 └──────────────────────┘              └──────────────────────┘
 ```
 
-The must-have constraints live in `templates/MEMORY_CONSTRAINTS.txt` in this repository — **25 keys in the public subset**; the private deployment carries 55. After every LLM summary generation a mechanical grep checks that every key in that file exists in the summary. Missing ones are appended.
+The must-have constraints live in `templates/MEMORY_CONSTRAINTS.txt` in this repository — **25 keys in the public subset**; the private deployment carries 55. After every LLM summary generation a mechanical grep checks that every key in that file exists in the summary. Missing ones are appended. **Caliber**: `grep -vcE '^\s*#|^\s*$' templates/MEMORY_CONSTRAINTS.txt` returns 27 data lines — 25 constraint keys plus 2 guard bookkeeping entries (`MEMORY_CONSTRAINTS.txt` and `Governance Decay Guard`); the private 55 is a deployment figure and is not reproducible here.
 
-This achieves **94% constraint coverage** in the summary — the LLM handles 94% correctly, and the mechanical guard catches the remaining 6%. Combined, zero constraints are lost.
+This achieves **94% constraint coverage** in the summary — the LLM handles 94% correctly, and the mechanical guard catches the remaining 6%. Combined, zero constraints are lost（口径†）.
 
 ### Layer 2b (2026-08): Indexed Summary — the summary must be a table of contents, not an answer
 
-After a month in production, we measured the read-into-full-memory rate of this design: **0.016%** (4 real `memory(read)` calls across 24,579 agent turns). Root cause: the LLM summary was written like an *answer* — it contained the actual facts (emails, decision details, config values). The agent consumed the summary directly and never needed to open the full MEMORY.md. Progressive disclosure had silently collapsed back into "full disclosure of a smaller file."
+After a month in production, we measured the read-into-full-memory rate of this design: **0.016%** (4 real `memory(read)` calls across 24,579 agent turns). Root cause: the LLM summary was written like an *answer* — it contained the actual facts (emails, decision details, config values). The agent consumed the summary directly and never needed to open the full MEMORY.md. Progressive disclosure had silently collapsed back into "full disclosure of a smaller file."（口径†）
 
 **Fix: rewrite the summary as an index.** Every entry becomes one line — `category | topic | one-line pointer` — that says *what exists*, never *what it is*:
 
@@ -161,8 +161,8 @@ A long-lived conversation reuses a cached system prompt prefix every turn. If th
 
 | Metric | Before | After |
 |--------|--------|-------|
-| System prompt per session | 239KB | 34KB |
-| Cache-hit rate (stable usage) | 97.8% | TBD (observing) |
+| System prompt per session | 239KB | 34KB <!-- 口径† --> |
+| Cache-hit rate (stable usage) | 97.8% | TBD (observing) <!-- 口径† --> |
 | Daily DS API cost (baseline) | ~¥33 | TBD (observing) |
 
 The real savings aren't just in smaller prompts — they're in **cache stability**. A stable, smaller system prompt means more turns share the same prefix, which means more cache hits, which means 120× cheaper input tokens.
@@ -212,7 +212,9 @@ Create a constraints file listing every rule/constraint that MUST survive compre
 
 ## Related: capability forest
 
-46 capabilities, each with judgement criteria, failure modes, portability notes and evidence anchors (desensitized public subset): [hermes-capability-forest](https://github.com/ohtokaah-sys/hermes-capability-forest).
+Capabilities come from [hermes-capability-forest](https://github.com/ohtokaah-sys/hermes-capability-forest): each page carries judgement criteria, failure modes, portability notes and evidence anchors (desensitized public subset). **Page count is not copied here** — read it from that repo with `ls capabilities/*.md | wc -l`; if this line and that command disagree, the command wins.
+
+**Cross-repo caliber (no "identical" claim).** The `wide_except` gate caliber is enforced only inside `qing-plugins` (`make ci` → `except_reason`: broad `except` allowed with a `# reason:`; the external `quality_selfcheck` wants zero — the trade-off is registered in that repo's `KNOWN_LIMITS.md` KL-01). This repo is docs + two stdlib check tools and is not wired to that gate. Differences between the two repos are verified per run, never asserted: `make ci` here (prints `citations=`/`release_table_paths=`), `find . -name '*.py' | wc -l` here (how many Python tools are outside that gate), and `python3 tools/kl01_wide_except_diff.py` in `qing-plugins` (its own three-caliber counts).
 
 ## Files in This Release
 
@@ -220,10 +222,10 @@ Create a constraints file listing every rule/constraint that MUST survive compre
 |------|---------|
 | `src/progressive-disclosure.patch` | Injection layering + per-turn retrieval (patch against upstream) |
 | `src/memory-summary-indexed-prompt.patch` | Indexed rewrite of the summary prompt |
-| `guards/check_cron_doc.sh` | Mechanical guard: cron list vs docs cross-check |
-| `guards/check_plugin_stars.sh` | Mechanical guard: plugin enablement markers |
+| `guards/check_cron_doc.sh` | Cron list vs docs cross-check (alerts and `exit 1` on drift; blocks no writes) |
+| `guards/check_plugin_stars.sh` | Star / open-issue change monitor for the public repos (`gh api` + `jq`); reports drift, blocks nothing |
 | `templates/MEMORY_CONSTRAINTS.txt` | Constraints that must survive compaction |
-| `examples/SOUL-compressed.md` | Structure example of a compacted SOUL (skeleton, 2.5KB; the real instance, 239KB → 34KB, is not published) |
+| `examples/SOUL-compressed.md` | Structure example of a compacted SOUL (skeleton, 2.5KB; the real instance, 239KB → 34KB, is not published) <!-- 口径† --> |
 | `docs/GLOSSARY.md` | 14 terms used across these repos, each pinned to one meaning |
 | `docs/COMPARISON.md` | Where this sits vs NeMo Guardrails / Portkey / Preloop / OpenClaw — and when not to use this repo |
 | `tools/check_citations.py` + `tools/citations.tsv` | Both directions: registered rows must contain the claimed text; citations in docs that are not registered fail by default (`--warn-unregistered` downgrades) |
@@ -255,7 +257,7 @@ Runtime files (`agent/prompt_builder.py`, `tools/memory_tool.py`, `cron/schedule
 
 1. **Don't optimize what you haven't measured.** We spent two weeks building progressive disclosure before realizing our SOUL.md was being injected from the wrong path. Always verify the injection path first.
 
-2. **Cache-miss is the real cost driver, not total tokens.** A 103KB prompt with 98% cache-hit is cheaper than a 34KB prompt with 90% cache-hit. Optimize for cache stability, not just size.
+2. **Cache-miss is the real cost driver, not total tokens.** A 103KB prompt with 98% cache-hit is cheaper than a 34KB prompt with 90% cache-hit. Optimize for cache stability, not just size（口径†）.
 
 3. **LLMs cannot be trusted to audit themselves.** Every guard in this system is a grep command. The LLM generates; the script validates. Never the same agent for both.
 
@@ -279,7 +281,7 @@ Built by [ohtokaah-sys](https://github.com/ohtokaah-sys). If you adapt this patt
 
 # AI Agent 渐进式披露系统
 
-> 我们如何将 Agent 的系统提示从 239KB 压缩到 34KB，一条行为约束都没丢。
+> 我们如何将 Agent 的系统提示从 239KB 压缩到 34KB，一条行为约束都没丢（口径†）。
 > 
 > **对 Agent 的行为宪法来说，无状态的压缩不起作用。以下是我的方案。**
 
@@ -291,10 +293,10 @@ AI Agent 会不断积累规则。运行几个月后，我们的 Agent 行为宪�
 
 | 文件 | 大小 | 行数 |
 |------|------|------|
-| SOUL.md（规则与身份） | 103KB | 1,398 |
-| MEMORY.md（上下文与偏好） | 61KB | 356 |
-| USER.md（用户画像） | 75KB | 477 |
-| **每次会话总计** | **239KB** | **2,231** |
+| SOUL.md（规则与身份） | 103KB | 1,398 <!-- 口径† --> |
+| MEMORY.md（上下文与偏好） | 61KB | 356 <!-- 口径† --> |
+| USER.md（用户画像） | 75KB | 477 <!-- 口径† --> |
+| **每次会话总计** | **239KB** | **2,231** <!-- 口径† --> |
 
 每次新会话全部注入。我们的 LLM API 账单在开发高峰日冲到 ¥100/天——不是因为输出 token，而是 **cache-miss token**：当系统提示前缀和缓存不匹配时，你要付 120 倍的价钱（¥3/M vs ¥0.025/M）。
 
@@ -310,18 +312,18 @@ AI Agent 会不断积累规则。运行几个月后，我们的 Agent 行为宪�
 
 ```
                     ┌─────────────────────────────┐
-                    │      System Prompt (34KB)    │
+                    │      System Prompt (34KB)    │   ← 口径†
                     │  ┌───────────────────────┐   │
-                    │  │ SOUL.md v0.7.1 (7.3KB) │   │  ← 人工维护的收敛版
+                    │  │ SOUL.md v0.7.1 (7.3KB) │   │  ← 人工维护的收敛版 · 口径†
                     │  │ "收敛版"               │   │    规则归类，案例剥离，
                     │  └───────────────────────┘   │    交叉引用保留
                     │  ┌───────────────────────┐   │
-                    │  │ MEMORY_SUMMARY (22KB)  │   │  ← LLM 生成摘要
+                    │  │ MEMORY_SUMMARY (22KB)  │   │  ← LLM 生成摘要 · 口径†
                     │  │ MEMORY 写入触发         │   │    机械 Guard 追加约束块
                     │  │ + 每次 /new 按需刷新     │   │
                     │  └───────────────────────┘   │
                     │  ┌───────────────────────┐   │
-                    │  │ USER_SUMMARY (4.6KB)   │   │  ← LLM 生成摘要
+                    │  │ USER_SUMMARY (4.6KB)   │   │  ← LLM 生成摘要 · 口径†
                     │  │ USER 写入触发           │   │    YAML 约束 Guard 校验
                     │  │ + 每次 /new 按需刷新     │   │
                     │  └───────────────────────┘   │
@@ -333,22 +335,22 @@ AI Agent 会不断积累规则。运行几个月后，我们的 Agent 行为宪�
 
 ### 第一层：SOUL.md — 人工维护的收敛版
 
-Agent 的行为规则太重要，不能交给 LLM 压缩。我们手动维护了一份"收敛版"（~108 行，7.3KB），保留全部规则引用，剥离案例和推理过程。
+Agent 的行为规则太重要，不能交给 LLM 压缩。我们手动维护了一份"收敛版"（~108 行，7.3KB），保留全部规则引用，剥离案例和推理过程（口径†）。
 
 **关键洞察**：SOUL 规则是一个闭合集合——增长缓慢且刻意。人工压缩比 LLM 压缩更便宜也更可靠。
 
 ```python
 # prompt_builder.py — 优先路径
-soul_path = get_hermes_home() / "memories" / "SOUL.md"   # 压缩版 (7KB)
+soul_path = get_hermes_home() / "memories" / "SOUL.md"   # 压缩版 (7KB)（口径†）
 if not soul_path.exists():
-    soul_path = get_hermes_home() / "SOUL.md"              # 全量版 (103KB) 回退
+    soul_path = get_hermes_home() / "SOUL.md"              # 全量版 (103KB) 回退（口径†）
 ```
 
 `soul_change_detector.sh` 监听全量版变更，一旦改动立即通知，确保压缩版同步。
 
 ### 第二层：MEMORY.md — LLM 摘要 + 机械 Guard
 
-MEMORY 是持续增长的——新事实、偏好、上下文每天追加。我们用 a commercial LLM 在每次 MEMORY 写入时重新生成摘要（~22KB），并在每次 `/new` 时按需刷新，但绝不盲目信任。
+MEMORY 是持续增长的——新事实、偏好、上下文每天追加。我们用 a commercial LLM 在每次 MEMORY 写入时重新生成摘要（~22KB），并在每次 `/new` 时按需刷新，但绝不盲目信任（口径†）。
 
 **Governance Decay Guard（治理退行守卫）** 是核心创新：
 
@@ -367,13 +369,13 @@ WRITE-TIME（写入时，插件 hook）       READ-TIME（读取时，memory_too
 
 必须保留的约束列在 `templates/MEMORY_CONSTRAINTS.txt`：**公开子集 25 个键**，私有部署 55 个。每次 LLM 生成摘要后，机械 grep 检查该文件里的每个键是否存在，缺失的直接追加。
 
-实现了 **94% 的约束覆盖率**——LLM 正确处理 94%，机械 Guard 兜底剩余 6%。两者合力，零丢失。
+实现了 **94% 的约束覆盖率**——LLM 正确处理 94%，机械 Guard 兜底剩余 6%。两者合力，零丢失（口径†）。
 
 ### 第三层：USER.md — YAML 约束校验
 
 同样的模式，不同的执法机制。`USER_CONSTRAINTS.yaml` 列出必须存活过压缩的约束条目（私有部署当前 43 条，2026-12-13）；注入时 Guard 把摘要里缺失的条目追加回去。该 yaml 与 Guard 均不随本发布提供。
 
-所有摘要都有 24 小时新鲜度窗口。过期自动回退全量版——系统 **fail open**，绝不悄悄降级。
+所有摘要都有 24 小时新鲜度窗口。过期自动回退全量版——系统 **fail open**，绝不悄悄降级。（口径：24 小时为设计常量，非实测）
 
 ---
 
@@ -408,8 +410,8 @@ LLM 是优秀的压缩器、糟糕的审计师。这个系统里每一个 LLM �
 
 | 指标 | 之前 | 之后 |
 |------|------|------|
-| 每次会话系统提示 | 239KB | 34KB |
-| 缓存命中率（稳定使用） | 97.8% | 观察中 |
+| 每次会话系统提示 | 239KB | 34KB <!-- 口径† --> |
+| 缓存命中率（稳定使用） | 97.8% | 观察中 <!-- 口径† --> |
 | DS API 日均费用（基线） | ~¥33 | 观察中 |
 
 真正的节省不只在于提示变小——在于**缓存稳定性**。更小更稳定的系统提示意味着更多轮次共享同一前缀，更多 cache hit，120 倍便宜。
@@ -463,8 +465,10 @@ wc -c ~/.hermes/SOUL.md ~/.hermes/memories/MEMORY.md ~/.hermes/memories/USER.md
 | `src/progressive-disclosure.patch` | 分层注入 + 逐轮检索（对上游打补丁） |
 | `src/memory-summary-indexed-prompt.patch` | 摘要提示词索引化重写 |
 | （未包含）回归执行器 | 原 `tools/run_tests.py` 与**私有回归** Makefile 未随本发布提供；正文描述的用例需自备 runner。仓根 `Makefile` 不是那个回归文件——它是本仓的检查入口（见本节末两行） |
-| `templates/MEMORY_CONSTRAINTS.txt` | 必须存活过压缩的约束键（公开子集 25 条） |
-| `examples/SOUL-compressed.md` | 压缩后 SOUL 的**结构示例**（骨架，2.5KB，非真实实例） |
+| `guards/check_cron_doc.sh` | cron 清单与文档的机械比对示例（漂移即告警并 `exit 1`；只报告，不阻断写入） |
+| `guards/check_plugin_stars.sh` | 公开仓星标 / issue 变化监控示例（`gh api`+`jq`；只报告，不阻断） |
+| `templates/MEMORY_CONSTRAINTS.txt` | 必须存活过压缩的约束键（公开子集 25 条；口径：该文件实测 27 个数据行 = 25 条约束键 + 2 行守卫簿记，复算命令见正文 Layer 2） |
+| `examples/SOUL-compressed.md` | 压缩后 SOUL 的**结构示例**（骨架，2.5KB，非真实实例） <!-- 口径† --> |
 | `docs/GLOSSARY.md` | 14 个跨仓术语，一词一义 |
 | `docs/COMPARISON.md` | 与 NeMo Guardrails / Portkey / Preloop / OpenClaw 的分层位置，以及「什么情况下不该用本仓」 |
 | `tools/check_citations.py` + `tools/citations.tsv` | 双向核对：登记行是否真含声称内容；文档里未登记的引用默认判红（`--warn-unregistered` 可降级） |
@@ -474,6 +478,8 @@ wc -c ~/.hermes/SOUL.md ~/.hermes/memories/MEMORY.md ~/.hermes/memories/USER.md
 
 运行时文件（`agent/prompt_builder.py`、`tools/memory_tool.py`、`agent/system_prompt.py`、
 `cron/scheduler.py`）属于上游代码与私有部署，**不在本仓库**；本仓只发补丁、守卫、模板、文档、检查脚本与采用说明，别的都不发。
+
+**跨仓口径（不做「一致」声明）**：`wide_except` 口径只在 `qing-plugins` 内部执法（权威＝其 `make ci` 的 `except_reason`，允许带 `# reason:` 的宽 except；外部 `quality_selfcheck` 要求 0，取舍见其 `KNOWN_LIMITS.md` KL-01）。本仓是文档 + 两个 stdlib 检查工具，未接该门禁。两仓差异逐次核验、不写死数字：本仓 `make ci` 回显 `citations=` / `release_table_paths=`，本仓 `find . -name '*.py' | wc -l` 给出未纳管工具数，`qing-plugins` 的 `python3 tools/kl01_wide_except_diff.py` 给出其三口径计数。
 
 ---
 
@@ -497,7 +503,7 @@ wc -c ~/.hermes/SOUL.md ~/.hermes/memories/MEMORY.md ~/.hermes/memories/USER.md
 
 1. **没度量的东西别优化。** 我们花了两周搭建渐进式披露，然后发现 SOUL.md 一直在从错误的路径注入。永远先验证注入路径。
 
-2. **cache-miss 才是真正的成本驱动者，不是 token 总量。** 103KB 提示 + 98% 缓存命中，比 34KB 提示 + 90% 缓存命中更便宜。优化对象是缓存稳定性，不是文本大小。
+2. **cache-miss 才是真正的成本驱动者，不是 token 总量。** 103KB 提示 + 98% 缓存命中，比 34KB 提示 + 90% 缓存命中更便宜。优化对象是缓存稳定性，不是文本大小（口径†）。
 
 3. **LLM 不能用来审计自己。** 这个系统里的每一个 Guard 都是 grep 命令。LLM 负责生成，脚本负责校验。生成和校验永远不是同一个 Agent。
 
