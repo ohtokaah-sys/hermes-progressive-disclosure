@@ -48,10 +48,11 @@ class EntryPointTest(unittest.TestCase):
         rc_json, out_json, err_json = run_entry("--json", "--only", "citations")
         blob = json.loads(out_json)  # stdout 必须是纯 JSON，不能被摘要行污染
         self.assertEqual((rc_text, rc_json), (0, 0))
-        self.assertEqual(sorted(blob), ["checks", "rc", "summary"])
-        self.assertEqual(blob["summary"], {"pass": 1, "fail": 0, "skip": 0, "total": 1})
+        self.assertEqual(sorted(blob), ["checks", "partial", "rc", "summary"])
+        self.assertEqual(blob["summary"], {"pass": 1, "fail": 0, "skip": 3, "total": 4})
         self.assertEqual(blob["checks"][0]["name"], "citations")
-        self.assertEqual(blob["checks"][0]["status"], "PASS")
+        self.assertEqual(blob["checks"][0]["status"], "pass")  # 迭代9：status 只许小写
+        self.assertIs(blob["partial"], True)  # --only ⇒ 有没跑的步 ⇒ partial:true
         text_counts = summary_counts(out_text)
         self.assertIsNotNone(text_counts, "文本模式末行必须是摘要行")
         for key in ("pass", "fail", "skip"):

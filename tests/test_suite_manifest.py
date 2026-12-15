@@ -17,6 +17,7 @@ EXPECTED_TEST_MODULES = [
     "test_check_citations.py",
     "test_check_release_files.py",
     "test_ci_entry.py",
+    "test_ci_entry_contract.py",
     "test_quality_baseline.py",
     "test_suite_manifest.py",
 ]
