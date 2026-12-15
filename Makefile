@@ -5,7 +5,10 @@
 # 一条命令跑全部检查：citations + release-files + test（真跑单测）+ baseline-check（基线不漂），四步依次跑。
 # `make check` 只是前两步（引用核对 + 发布文件表）——**不是** ci 的别名，别再把两者当等价。
 # 基线漂移检查必须进 ci：否则 make baseline 重新写盘后没有任何东西能证明「数字只降不升」。
-ci: check test baseline-check
+# 四步的实现收在 tools/ci_entry.py（纯标准库 Python）：Makefile 只留一行转发，
+# Windows/PowerShell 上没有 make 也能跑同一个入口（`python3 tools/ci_entry.py`），判定与顺序不变。
+ci:
+	python3 tools/ci_entry.py
 
 check: citations release-files
 

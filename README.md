@@ -214,7 +214,7 @@ Create a constraints file listing every rule/constraint that MUST survive compre
 
 Capabilities come from [hermes-capability-forest](https://github.com/ohtokaah-sys/hermes-capability-forest): each page carries judgement criteria, failure modes, portability notes and evidence anchors (desensitized public subset). **Page count is not copied here** — read it from that repo with `ls capabilities/*.md | wc -l`; if this line and that command disagree, the command wins.
 
-**Cross-repo caliber (no "identical" claim).** The `wide_except` gate caliber is enforced only inside `qing-plugins` (`make ci` → `except_reason`: broad `except` allowed with a `# reason:`; the external `quality_selfcheck` wants zero — the trade-off is registered in that repo's `KNOWN_LIMITS.md` KL-01). This repo is docs + two stdlib check tools and is not wired to that gate. Differences between the two repos are verified per run, never asserted: `make ci` here (prints `citations=`/`release_table_paths=`), `find . -name '*.py' | wc -l` here (how many Python tools are outside that gate), and `python3 tools/kl01_wide_except_diff.py` in `qing-plugins` (its own three-caliber counts).
+**Cross-repo caliber (no "identical" claim).** The `wide_except` gate caliber is enforced only inside `qing-plugins` (`make ci` → `except_reason`: broad `except` allowed with a `# reason:`; the external `quality_selfcheck` wants zero — the trade-off is registered in that repo's `KNOWN_LIMITS.md` KL-01). This repo is docs + three stdlib check tools and is not wired to that gate. Differences between the two repos are verified per run, never asserted: `make ci` here (prints `citations=`/`release_table_paths=`), `find . -name '*.py' | wc -l` here (how many Python tools are outside that gate), and `python3 tools/kl01_wide_except_diff.py` in `qing-plugins` (its own three-caliber counts).
 
 ## Files in This Release
 
@@ -230,8 +230,9 @@ Capabilities come from [hermes-capability-forest](https://github.com/ohtokaah-sy
 | `docs/COMPARISON.md` | Where this sits vs NeMo Guardrails / Portkey / Preloop / OpenClaw — and when not to use this repo |
 | `tools/check_citations.py` + `tools/citations.tsv` | Both directions: registered rows must contain the claimed text; citations in docs that are not registered fail by default (`--warn-unregistered` downgrades). A doc pointing at a file **that does not exist in this repo** (and carries no external-repo marker on the same line) is counted separately as `MISSING-TARGET` and always fails — `--warn-unregistered` does not downgrade it |
 | `tools/check_release_files.py` | Release-table check: every path listed in this table must exist in the repo; **an empty/missing table also fails** (exit 1 = missing path, exit 2 = table absent/empty; `make ci` fails on both) |
+| `tools/ci_entry.py` | Single entry point for the four ci steps, pure stdlib Python: same order, same judgments, exit 0/1 (2 = the entry itself cannot start). `--json` prints one JSON object `{"checks":[…],"summary":{pass,fail,skip,total},"rc":N}` on stdout, and the `SUMMARY pass=… fail=… skip=… of N checks` line goes to stderr — so stdout stays `json.loads`-able while the last line of the merged output is still that summary. Needed because `make` does not exist on Windows |
 | `ADOPTION.md` | Adoption matrix (desensitized; cells without evidence say 待补充, never a guess) |
-| `Makefile` | Check entry: `make ci` runs **four** steps in order — citation check, release-files check, `make test` (a real unittest run; the case count is whatever its `Ran N tests` line reports), `make baseline-check` (the structural-debt baseline must not drift; drift = exit 1). `make check` is only the first two — **not** an alias of `ci` |
+| `Makefile` | Check entry: `make ci` delegates to `tools/ci_entry.py`, which runs **four** steps in order — citation check, release-files check, the unittest run (a real run; the case count is whatever its `Ran N tests` line reports), `baseline-check` (the structural-debt baseline must not drift; drift = exit 1) — and prints `SUMMARY`. `make check` is only the first two — **not** an alias of `ci` |
 
 Every count in this table is read from the output of the command, not from the table itself: `make ci`
 prints `citations=`, `fail=`, `malformed=`, `docs=`, `unregistered=`, `missing=`,
@@ -478,17 +479,20 @@ wc -c ~/.hermes/SOUL.md ~/.hermes/memories/MEMORY.md ~/.hermes/memories/USER.md
 | `docs/COMPARISON.md` | 与 NeMo Guardrails / Portkey / Preloop / OpenClaw 的分层位置，以及「什么情况下不该用本仓」 |
 | `tools/check_citations.py` + `tools/citations.tsv` | 双向核对：登记行是否真含声称内容；文档里未登记的引用默认判红（`--warn-unregistered` 可降级）。文档指向**本仓不存在**的文件、同行又没写外部仓标记 → 单列 `MISSING-TARGET` 判红，`--warn-unregistered` 不降级 |
 | `tools/check_release_files.py` | 发布文件表核对：表里列出的每个路径必须真实存在；**表为空/小节缺失也判红**（exit 1=路径缺失，exit 2=表缺失/解析到 0 个路径，两者都让 `make ci` 红） |
-| `Makefile` | 检查入口：`make ci` 依次跑**四步** = 引用核对 + 发布文件表核对 + `make test`（真跑单测，用例数取回显 `Ran N tests`）+ `make baseline-check`（结构债基线不许漂，漂了 exit 1）；`make check` 只是前两步，**不是** ci 的别名；`make list` 列出登记条目 |
+| `tools/ci_entry.py` | ci 四步的单入口（纯标准库 Python）：顺序与判据同 `make ci`，退出码 0=全绿 / 1=有红 / 2=入口自身起不来。`--json` 把 `{"checks":[…],"summary":{pass,fail,skip,total},"rc":N}` 打到 stdout，`SUMMARY pass=… fail=… skip=… of N checks` 这行改走 stderr——stdout 因此可直接 `json.loads`，而合并输出（`2>&1`）的末行仍是那句摘要。要它是因为 Windows 上没有 `make` |
+| `Makefile` | 检查入口：`make ci` 转发给 `tools/ci_entry.py`，由它依次跑**四步** = 引用核对 + 发布文件表核对 + 单测（真跑，用例数取回显 `Ran N tests`）+ `baseline-check`（结构债基线不许漂，漂了 exit 1），末行打 `SUMMARY`；`make check` 只是前两步，**不是** ci 的别名；`make list` 列出登记条目 |
 | `ADOPTION.md` | 采用矩阵（脱敏；无证据的格子写「待补充」，不填估算值） |
 
 本节所有数字一律取命令回显，不取本表：`make ci` 依次打出 `citations=`、`fail=`、`malformed=`、
 `docs=`、`unregistered=`、`missing=`、`release_table_paths=`、`Ran N tests`、`CHECK files=… drift=…`；
 表里写死的数字只当示例，**回显优先**。
 
+**Windows / PowerShell 等价命令**（没有 `make` 也能跑同一套判定）：`python tools/ci_entry.py` 就是 `make ci` 跑的那一行（末行 `SUMMARY pass=… fail=… skip=… of N checks`）；机读用 `python tools/ci_entry.py --json`，stdout 是单个 JSON 对象可直接 `ConvertFrom-Json`，摘要行走 stderr。
+
 运行时文件（`agent/prompt_builder.py`、`tools/memory_tool.py`、`agent/system_prompt.py`、
 `cron/scheduler.py`）属于上游代码与私有部署，**不在本仓库**；本仓只发补丁、守卫、模板、文档、检查脚本与采用说明，别的都不发。
 
-**跨仓口径（不做「一致」声明）**：`wide_except` 口径只在 `qing-plugins` 内部执法（权威＝其 `make ci` 的 `except_reason`，允许带 `# reason:` 的宽 except；外部 `quality_selfcheck` 要求 0，取舍见其 `KNOWN_LIMITS.md` KL-01）。本仓是文档 + 两个 stdlib 检查工具，未接该门禁。两仓差异逐次核验、不写死数字：本仓 `make ci` 回显 `citations=` / `release_table_paths=`，本仓 `find . -name '*.py' | wc -l` 给出未纳管工具数，`qing-plugins` 的 `python3 tools/kl01_wide_except_diff.py` 给出其三口径计数。
+**跨仓口径（不做「一致」声明）**：`wide_except` 口径只在 `qing-plugins` 内部执法（权威＝其 `make ci` 的 `except_reason`，允许带 `# reason:` 的宽 except；外部 `quality_selfcheck` 要求 0，取舍见其 `KNOWN_LIMITS.md` KL-01）。本仓是文档 + 三个 stdlib 检查工具（引用核对、发布表核对、ci 单入口），未接该门禁。两仓差异逐次核验、不写死数字：本仓 `make ci` 回显 `citations=` / `release_table_paths=`，本仓 `find . -name '*.py' | wc -l` 给出未纳管工具数，`qing-plugins` 的 `python3 tools/kl01_wide_except_diff.py` 给出其三口径计数。
 
 ---
 
