@@ -44,7 +44,7 @@ python3 tools/ci_entry.py --json   # single JSON object on stdout; stderr stays 
 - **Not a runtime**: `src/` holds the two patches' shape for reading against upstream; there is no runnable agent here.
 - **Not reproducible numbers**: the size-reduction, daily-¥ and read-rate figures depend on a private constitution and one machine's ledger; they are dated, marked 口径†, and stated only in `## The Problem` / `## Cost Impact`.
 - **Not CI gates by itself**: the two `guards/` samples exit non-zero on drift but are not wired into this repo's CI — whether they block is the caller's decision.
-- **Still carries `/tmp` literals**: the working tree has **2 lines / 1 file** (`git grep -c "/tmp" | awk -F: '{s+=$2}END{print s}'` → 2, 2026-12-15). They are usage examples in `tools/check_citations.py`'s docstring (a mutation-copy path), not deployment dependencies — deployment depends on `TMPDIR` only.
+- **Still carries `/tmp` literals**: the working tree has **2 lines / 1 file** in code (`git grep -c "/tmp" -- ':!README.md' | awk -F: '{s+=$2}END{print s}'` → 2, 2026-12-15; without the README exclusion the same command reads 4, because this sentence itself contains two literals). They are usage examples in `tools/check_citations.py`'s docstring (a mutation-copy path), not deployment dependencies — deployment depends on `TMPDIR` only.
 - Full limit list: `## Known Limitations`.
 
 ## Where the Evidence Is
@@ -366,7 +366,7 @@ python3 tools/ci_entry.py --json   # stdout 单个 JSON 对象；成功路径 st
 - **不是运行时**：`src/` 只是两个补丁的形态，供对照上游阅读；这里没有能跑起来的 Agent。
 - **数字不可复现**：体积压缩量、每天 ¥ 与读取率都依赖私有宪法与单机账目，已标注日期与 口径†，且只在 `## 问题` / `## 成本影响` 陈述。
 - **本身不是 CI 门禁**：`guards/` 两个样例漂移时返回非零，但没有接进本仓 CI——拦不拦由调用方决定。
-- **仍有 `/tmp` 字面量**：工作树 **2 行 / 1 文件**（复跑：`git grep -c "/tmp" | awk -F: '{s+=$2}END{print s}'` → 2，2026-12-15）。落在 `tools/check_citations.py` 的用法示例（变异副本路径）里，不是部署依赖——部署只看 `TMPDIR`。
+- **仍有 `/tmp` 字面量**：代码侧 **2 行 / 1 文件**（复跑：`git grep -c "/tmp" -- ':!README.md' | awk -F: '{s+=$2}END{print s}'` → 2，2026-12-15；不排除 README 时同一命令读 4，因为这句说明本身含两处字面量）。落在 `tools/check_citations.py` 的用法示例（变异副本路径）里，不是部署依赖——部署只看 `TMPDIR`。
 - 完整清单见 `## 已知局限`。
 
 ## 证据在哪
