@@ -1,10 +1,10 @@
 # 引用锚点登记：<文件> <TAB> <行号> <TAB> <该行必须包含的片段>
 # 对应 docs/COMPARISON.md 与 docs/GLOSSARY.md 里的 README.md:NNN 引用。
-# 口径 2026-12-13；改 README 行号后本表必须同步，否则 tools/check_citations.py 会红。
-README.md	26	239KB
-README.md	164	239KB
-README.md	99	25 keys in the public subset
-README.md	127	constraint entries that must survive compression
-README.md	156	cached system prompt prefix
-README.md	105	0.016%
+# 口径 2026-12-15（迭代11 首屏重排后重钉）；改 README 行号后本表必须同步，否则 tools/check_citations.py 会红。
+README.md	69	239KB
+README.md	207	239KB
+README.md	142	25 keys in the public subset
+README.md	170	constraint entries that must survive compression
+README.md	199	cached system prompt prefix
+README.md	148	0.016%
 templates/MEMORY_CONSTRAINTS.txt	1	MEMORY

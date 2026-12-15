@@ -14,6 +14,49 @@
 
 ---
 
+## What This Is
+
+A methodology for compressing an agent's behavioral constitution without losing a single constraint: three files, three strategies, and one invariant — **a mechanical guard verifies every LLM-generated summary**. The public edition ships the method, the layered-injection patches' shape, the constraint-list template and two guard writing samples; it does not ship the runtime agent source.
+
+This is the "why and how" companion to a runnable implementation. Everything claimed below is either a **口径†** figure (measured on one production machine, 2026-10-28, not reproducible here) or carries its own command and date.
+
+## Five Minutes: Run It
+
+```bash
+make ci                            # 4 steps: citations / release-files / test / baseline-check
+# last line expected: SUMMARY pass=4 fail=0 skip=0 of 4 checks
+python3 tools/ci_entry.py --list   # step names, one per line (no decoration; feed them to --only)
+python3 tools/ci_entry.py --json   # single JSON object on stdout; stderr stays empty on success
+```
+
+`make ci` fails for exactly three reasons: Python < 3.9, wrong working directory, or a step that is genuinely red. Read the per-step `pass / fail / skip` on stdout — nothing is inferred from silence.
+
+## What It Does
+
+- **Shows where the size comes from** and why "just summarize it with an LLM" silently drops rules — with the arithmetic of cache-miss cost (口径†, values in `## The Problem`).
+- **Gives a layering that survives compression**: hand-curated constitution on top, mechanically-guarded LLM summaries below, full-text fallback when a summary is missing or stale.
+- **Makes every published number checkable**: each 口径† value is registered in `tools/citations.tsv` with a command, and `tools/check_citations.py` fails CI if a registered line moves or changes.
+- **Ships the parts you can lift today**: `templates/MEMORY_CONSTRAINTS.txt` (25 keys, public subset) plus two guard samples that show the grep / `gh api` style, and the caveat that they write no repo or runtime state.
+- **Keeps the repo honest about its own limits** — see the next section and `## Known Limitations` below.
+
+## What It Does Not Do
+
+- **Not a runtime**: `src/` holds the two patches' shape for reading against upstream; there is no runnable agent here.
+- **Not reproducible numbers**: the size-reduction, daily-¥ and read-rate figures depend on a private constitution and one machine's ledger; they are dated, marked 口径†, and stated only in `## The Problem` / `## Cost Impact`.
+- **Not CI gates by itself**: the two `guards/` samples exit non-zero on drift but are not wired into this repo's CI — whether they block is the caller's decision.
+- **Still carries `/tmp` literals**: the working tree has **2 lines / 1 file** (`git grep -c "/tmp" | awk -F: '{s+=$2}END{print s}'` → 2, 2026-12-15). They are usage examples in `tools/check_citations.py`'s docstring (a mutation-copy path), not deployment dependencies — deployment depends on `TMPDIR` only.
+- Full limit list: `## Known Limitations`.
+
+## Where the Evidence Is
+
+- **Checks**: `make ci` (4 steps) — `--json` gives one object per run, `--only <step>` runs one step.
+- **Numbers and their provenance**: every 口径† figure is registered in `tools/citations.tsv` (file, line, required fragment) and verified by `tools/check_citations.py`; the table in `## The Problem` and `## Cost Impact` is the single place those values are stated.
+- **Comparison and vocabulary**: [docs/COMPARISON.md](docs/COMPARISON.md) (boundary vs NeMo Guardrails / Portkey / Preloop / OpenClaw) and [docs/GLOSSARY.md](docs/GLOSSARY.md) (14 terms).
+- **Release contents**: `## Files in This Release` — and `tools/check_release_files.py` fails if any listed path disappears.
+- **Adaptation steps**: `## How to Adapt for Your Agent`.
+
+---
+
 ## The Problem
 
 AI agents accumulate rules. Over months of operation, our agent's behavioral constitution grew to:
@@ -290,6 +333,49 @@ Built by [ohtokaah-sys](https://github.com/ohtokaah-sys). If you adapt this patt
 > 我们如何将 Agent 的系统提示从 239KB 压缩到 34KB，一条行为约束都没丢（口径†）。
 > 
 > **对 Agent 的行为宪法来说，无状态的压缩不起作用。以下是我的方案。**
+
+---
+
+## 这是什么
+
+一份「怎么把 Agent 的行为宪法压到能装进上下文、而且一条约束都不丢」的方法论：三个文件、三套策略、一条不变式——**每一份 LLM 生成的摘要都过一道机械核对**。公开版给方法、分层注入补丁的形态、约束清单模板与两个守卫写法样例；不含运行时 Agent 源码。
+
+本文的每个量值要么带 **口径†**（2026-10-28 单台生产机实测，脱敏后不可复现），要么在同行给出命令与日期。
+
+## 五分钟怎么跑
+
+```bash
+make ci                            # 四步：citations / release-files / test / baseline-check
+# 末行期望：SUMMARY pass=4 fail=0 skip=0 of 4 checks
+python3 tools/ci_entry.py --list   # 步名一行一个（无装饰，直接喂 --only）
+python3 tools/ci_entry.py --json   # stdout 单个 JSON 对象；成功路径 stderr 0 字节
+```
+
+跑不通只有三种原因：Python 低于 3.9、不在仓根跑、某一步真红。逐条看 stdout 的 `pass / fail / skip`，不靠「没报错」猜。
+
+## 能干什么
+
+- **说清那个体积从哪来**，以及为什么「让 LLM 顺手总结一下」会静默丢规则——附缓存未命中的成本算术（口径†，量值见 `## 问题`）。
+- **给一套扛得住压缩的分层**：手写收敛的宪法在上，有机械守卫的 LLM 摘要在下，摘要缺失或过期就回退全文。
+- **让每个公开数字都可核**：每个 口径† 量值登记在 `tools/citations.tsv`（文件、行号、必须出现的片段），行号漂了或内容变了，`tools/check_citations.py` 直接红。
+- **给出今天就能拿走的零件**：`templates/MEMORY_CONSTRAINTS.txt`（25 键，公开子集）+ 两个守卫写法样例，并明说它们不写仓库与运行时状态。
+- **对自己的边界不含糊**：见下节与 `## 已知局限`。
+
+## 不能干什么
+
+- **不是运行时**：`src/` 只是两个补丁的形态，供对照上游阅读；这里没有能跑起来的 Agent。
+- **数字不可复现**：体积压缩量、每天 ¥ 与读取率都依赖私有宪法与单机账目，已标注日期与 口径†，且只在 `## 问题` / `## 成本影响` 陈述。
+- **本身不是 CI 门禁**：`guards/` 两个样例漂移时返回非零，但没有接进本仓 CI——拦不拦由调用方决定。
+- **仍有 `/tmp` 字面量**：工作树 **2 行 / 1 文件**（复跑：`git grep -c "/tmp" | awk -F: '{s+=$2}END{print s}'` → 2，2026-12-15）。落在 `tools/check_citations.py` 的用法示例（变异副本路径）里，不是部署依赖——部署只看 `TMPDIR`。
+- 完整清单见 `## 已知局限`。
+
+## 证据在哪
+
+- **检查**：`make ci` 四步；`--json` 一次一个对象，`--only <步名>` 单跑一步。
+- **数字与出处**：所有 口径† 量值登记在 `tools/citations.tsv`，由 `tools/check_citations.py` 校验；`## 问题` 与 `## 成本影响` 的表是这些量值的唯一陈述处。
+- **对比与术语**：[docs/COMPARISON.md](docs/COMPARISON.md)（与 NeMo Guardrails / Portkey / Preloop / OpenClaw 的边界）、[docs/GLOSSARY.md](docs/GLOSSARY.md)（14 词）。
+- **发布内容**：`## 本次发布的文件`——表里任何路径消失，`tools/check_release_files.py` 直接红。
+- **适配步骤**：`## 适配你自己的 Agent`。
 
 ---
 

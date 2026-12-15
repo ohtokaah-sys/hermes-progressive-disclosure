@@ -57,7 +57,7 @@ class EntryPointTest(unittest.TestCase):
         self.assertIsNotNone(text_counts, "文本模式末行必须是摘要行")
         for key in ("pass", "fail", "skip"):
             self.assertEqual(text_counts[key], blob["summary"][key])
-        self.assertTrue(last_line(err_json).startswith(SUMMARY_TAG))
+        self.assertEqual(err_json, "", "迭代11：--json 成功路径 stderr 必须 0 字节（人话不打）")
         self.assertEqual(blob["rc"], rc_json)
 
     def test_injected_failure_turns_both_modes_red(self) -> None:
@@ -75,15 +75,23 @@ class EntryPointTest(unittest.TestCase):
         self.assertEqual(blob["rc"], rc_json)
 
     def test_unknown_step_name_exits_2(self) -> None:
-        rc, out, _ = run_entry("--only", "no-such-step")
+        rc, out, err = run_entry("--only", "no-such-step")
         self.assertEqual(rc, 2)
-        self.assertIn("未知步名", out)
+        self.assertIn("未知步名", err, "迭代11：错误一律走 stderr，stdout 留空")
+        self.assertEqual(out, "")
 
     def test_list_names_the_four_ci_steps(self) -> None:
         rc, out, _ = run_entry("--list")
         self.assertEqual(rc, 0)
-        names = [ln.split()[0] for ln in out.splitlines() if ln.strip()]
-        self.assertEqual(names, ["citations", "release-files", "test", "baseline-check"])
+        lines = [ln for ln in out.splitlines() if ln.strip()]
+        self.assertEqual(lines, ["citations", "release-files", "test", "baseline-check"])
+        for name in lines:  # 迭代11：一行一个步名、无装饰（步名即 --only 的参数）
+            self.assertRegex(name, r"^[a-z0-9_-]+$")
+        rc_help, help_out, _ = run_entry("--help")
+        self.assertEqual(rc_help, 0)
+        for step_args in ("check_citations.py", "check_release_files.py", "unittest", "gen_quality_baseline.py"):
+            self.assertIn(step_args, help_out, "步 → 命令 的对照表必须在 --help 里")
+        self.assertIn("--only " + ",".join(lines), help_out)
 
 
 if __name__ == "__main__":

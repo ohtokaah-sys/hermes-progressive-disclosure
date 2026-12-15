@@ -86,8 +86,9 @@ def contract_violations(rc: int, out: str, err: str, only: str = "citations") ->
         bad.append(f"rc={blob.get('rc')!r}，契约是「只由 fail 决定」={want_rc}（skip 不许导致非 0）")
     if rc != blob.get("rc"):
         bad.append(f"进程退出码 {rc} 与 JSON rc {blob.get('rc')!r} 不一致")
-    if not last_line(err).startswith(SUMMARY_TAG):
-        bad.append(f"stderr 末行不是摘要行：{last_line(err)!r}")
+    if err.strip():
+        bad.append("--json 成功路径 stderr 必须 0 字节（迭代11：stderr 只留错误），实测 "
+                   f"{len(err)} 字节：{last_line(err)!r}")
     if SUMMARY_TAG in out:
         bad.append("摘要行漏进了 stdout（--json 时 stdout 只许一个 JSON 对象）")
     return bad
