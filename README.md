@@ -145,7 +145,7 @@ No single point of LLM trust. No silent regression.
 
 ### 2. Fail Open, Never Silent
 
-If a summary is missing, stale, or corrupted, the system injects the full version. It costs more but preserves correctness. **Never optimize cost at the expense of constraint integrity.**
+**Terminology boundary** — this repo is a **context layer**: when a summary is stale or missing it falls back to the full version, i.e. **fail-open**, but it must stay loud (never silent). A **security gate layer** (for example `qing-plugins`' `destructive-gate`) must be **fail-closed**: if it cannot decide, it blocks — an exception never lets anything through. The two are not interchangeable; never carry this section's fail-open default into a gate. If a summary is missing, stale, or corrupted, the system injects the full version. It costs more but preserves correctness. **Never optimize cost at the expense of constraint integrity.**
 
 ### 3. Externalize Constraints
 
@@ -399,6 +399,9 @@ LLM 是优秀的压缩器、糟糕的审计师。这个系统里每一个 LLM �
 没有单点 LLM 信任。没有静默退行。
 
 ### 2. Fail Open，绝不静默
+
+> **术语边界**：本仓是**上下文层**——摘要过期/缺失时回退全量，属 fail-open，但必须出声（绝不静默）。
+> **安全门禁层（如 qing-plugins 的 destructive-gate）必须 fail-closed**：判不了就拦，不因异常而放行。两者不可混用（英文对照见 Design Principles §2）。
 
 摘要缺失、过期或损坏 → 注入全量版。成本高一点，但正确性不丢。**永远不要为了省钱牺牲约束完整性。**
 
