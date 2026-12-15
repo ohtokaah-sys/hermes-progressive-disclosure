@@ -164,6 +164,56 @@ class BaselineDriftCase(unittest.TestCase):
             self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
             self.assertIn("基线里没有指标键 [max_nesting_depth]", r.stdout)
 
+    def test_file_lines_change_raises_drift(self) -> None:
+        """行数变了必须红：这条钉住 drift_file 的 file_lines 分支。
+
+        复现过的洞：把该分支改成 `if False:` 之后，给 tools/check_citations.py 多加一行，
+        `make ci` 仍然 RC=0——整条分支没有任何用例覆盖（file_lines 也不在 FILE_KEYS 里）。
+        """
+        gen = load_gen()
+        body = json.loads(BASE.read_text(encoding="utf-8"))
+        base = json.loads(json.dumps(body))
+        current = json.loads(json.dumps(body))
+        victim = sorted(current["files"])[0]
+        was = current["files"][victim]["file_lines"]
+        current["files"][victim]["file_lines"] = was + 1
+        lines = gen.drift_lines(current, base)
+        hit = [ln for ln in lines if victim in ln and "file_lines" in ln]
+        self.assertTrue(hit, lines)
+        self.assertIn(f"file_lines {was}->{was + 1}", hit[0])
+
+    def test_file_lines_drift_is_red_end_to_end(self) -> None:
+        """端到端：桩工具把每个文件的行数 +1，--check 必须 RC=1（不只靠纯函数一条腿）。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            stub = Path(tmp) / "stub_tool_lines.py"
+            stub.write_text(
+                "import importlib.util\n"
+                f"spec = importlib.util.spec_from_file_location('vendored', r'{VENDORED}')\n"
+                "m = importlib.util.module_from_spec(spec)\n"
+                "spec.loader.exec_module(m)\n"
+                "_scan = m.scan\n"
+                "def scan(roots, excludes):\n"
+                "    cur = _scan(roots, excludes)\n"
+                "    for data in cur['files'].values():\n"
+                "        data['file_lines'] = data['file_lines'] + 1\n"
+                "    return cur\n"
+                "load_thresholds = m.load_thresholds\n"
+                "DEFAULT_THRESHOLDS = m.DEFAULT_THRESHOLDS\n"
+                "DEFAULT_EXCLUDES = m.DEFAULT_EXCLUDES\n"
+                "total_violations = m.total_violations\n"
+                "new_debt = m.new_debt\n"
+                "LIMITS = m.LIMITS\n"
+                "MAX_FILE_LINES = 600\n"
+                "THRESHOLDS_SHA256 = ''\n",
+                encoding="utf-8")
+            env = dict(os.environ)
+            env["QUALITY_SELFCHECK"] = str(stub)
+            r = subprocess.run([sys.executable, str(GEN), "--check"],
+                               capture_output=True, text=True, cwd=str(REPO), env=env)
+            self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+            self.assertIn("DRIFT", r.stdout)
+            self.assertIn("file_lines", r.stdout)
+
     def test_missing_tool_exits_2_and_writes_nothing(self) -> None:
         """工具不可用 → 退出码 2，且不落盘（不写空基线冒充绿）。"""
         before = BASE.read_bytes()

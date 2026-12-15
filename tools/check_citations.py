@@ -179,6 +179,10 @@ def check_rows(repo: str, rows: list[tuple[str, int, str]]) -> tuple[int, list[s
             detail.append(f"FAIL {name}:{num}  行号越界（该文件只有 {len(lines)} 行）")
             bad += 1
             continue
+        if not frag.strip():
+            detail.append(f"FAIL {name}:{num}  登记片段为空——空串对任何一行都成立，等于没核对")
+            bad += 1
+            continue
         if frag not in lines[num - 1]:
             detail.append(f"FAIL {name}:{num}  该行不含 {frag!r}；实际是：{lines[num - 1][:80]!r}")
             bad += 1

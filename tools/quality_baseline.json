@@ -1,5 +1,5 @@
 {
-  "_note": "键为仓内相对路径（不写本机绝对路径，避免隐私泄露）。质量工具已 vendored 到本仓 tools/quality_selfcheck.py（见 tools/NOTICE.md），B5 基线检查用的是外部工作区那一份、按绝对路径查基线，因此本文件的逐文件条目在 B5 里不参与匹配——B5 靠硬阈值判红绿；逐文件「逐键 !=」比对由 tests/test_quality_baseline.py 在 make test / make baseline-check 里按相对键真比对。数字全部由本脚本测量产出，禁手改。",
+  "_note": "键为仓内相对路径（不写本机绝对路径，避免隐私泄露）。质量工具已 vendored 到本仓 tools/quality_selfcheck.py（见 tools/NOTICE.md）；基线检查用的是本仓这份副本，走本脚本 drift_lines（make baseline-check / make test，--check 只比对不写盘），逐文件按相对键**严格相等**比对：file_lines / funcs / wide_except 与 debt_totals 任一变化都红，变好也红。数字全部由本脚本测量产出，禁手改。",
   "debt_totals": {
     "files": 4,
     "violations": 0,
@@ -7,11 +7,11 @@
   },
   "files": {
     "tools/check_citations.py": {
-      "file_lines": 274,
+      "file_lines": 278,
       "funcs": {
         "check_rows": {
-          "ccn": 6,
-          "length": 19,
+          "ccn": 7,
+          "length": 23,
           "nesting": 2
         },
         "cite_target": {
@@ -309,7 +309,7 @@
     },
     "max_file_lines": 600,
     "quality_selfcheck": "quality_selfcheck.py",
-    "recorded_at": "2026-12-15T07:30:20+08:00",
+    "recorded_at": "2026-12-15T09:53:41+08:00",
     "thresholds": "quality_thresholds.json",
     "thresholds_sha256": "bb4aad4603c3abb70d67aef61798c68144a5d672f2dd696eae55de98ba79e335",
     "tool": "tools/gen_quality_baseline.py"

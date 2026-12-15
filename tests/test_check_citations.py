@@ -110,6 +110,29 @@ class CitationsCase(unittest.TestCase):
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertIn("行号越界", r.stdout)
 
+    def test_empty_fragment_is_red(self) -> None:
+        """空片段以前恒绿：`"" in 任何行` 都为真，登记「文件:行号 + 空内容」等于没核对。
+
+        清掉 docs 让空片段成为唯一红因，避免红从 unregistered 或 missing 串进来。
+        """
+        repo = build_repo(self.tmp / "repo")
+        (repo / "docs" / "COMPARISON.md").unlink()
+        tsv = write_tsv(repo, ["README.md\t3\t"])
+        r = run(["--repo", str(repo), "--file", str(tsv)])
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("登记片段为空", r.stdout)
+        self.assertIn("fail=1", r.stdout)
+        self.assertIn("unregistered=0", r.stdout)
+
+    def test_whitespace_fragment_is_red(self) -> None:
+        """纯空白片段与空片段同罪：strip() 后为空就是没有核对内容。"""
+        repo = build_repo(self.tmp / "repo")
+        (repo / "docs" / "COMPARISON.md").unlink()
+        tsv = write_tsv(repo, ["README.md\t3\t   "])
+        r = run(["--repo", str(repo), "--file", str(tsv)])
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("登记片段为空", r.stdout)
+
     def test_external_repo_reference_is_ignored(self) -> None:
         repo = build_repo(self.tmp / "repo")
         tsv = write_tsv(repo, GOOD_ROWS)

@@ -8,8 +8,8 @@
 原样落盘会把本机家目录前缀带进公开仓（privacy_gate P1 机器扫描直接判红），
 所以这里的键一律是仓内相对路径（如 `tools/check_citations.py`）。
 代价要讲清楚：共享工具 compare() 是按绝对路径查基线的，相对键在它那里匹配不上，
-**B5 那一道靠的是硬阈值（文件 600 行 / 函数 80 行 / 嵌套 4 / CCN 15 / 裸 except>0）**，
-逐文件「只降不升」由 tests/test_quality_baseline.py（`make test` 里跑）按相对键真比对。
+本仓的基线判定不走 compare()：drift_lines（`--check` / `make baseline-check` / `make test`）按相对键
+**严格相等**逐键比对，file_lines / funcs / wide_except 与 debt_totals 任一变化都红（变好也红）。
 
 用法：
     python3 tools/gen_quality_baseline.py            # 重新测量并写盘
@@ -39,9 +39,9 @@ FILE_KEYS = ("file_lines", "funcs", "wide_except")   # 文件级指标键（键�
 SCHEMA = "quality_selfcheck/baseline-relative-v1"
 NOTE = (
     "键为仓内相对路径（不写本机绝对路径，避免隐私泄露）。质量工具已 vendored 到本仓 "
-    "tools/quality_selfcheck.py（见 tools/NOTICE.md），B5 基线检查用的是外部工作区那一份、"
-    "按绝对路径查基线，因此本文件的逐文件条目在 B5 里不参与匹配——B5 靠硬阈值判红绿；"
-    "逐文件「逐键 !=」比对由 tests/test_quality_baseline.py 在 make test / make baseline-check 里按相对键真比对。"
+    "tools/quality_selfcheck.py（见 tools/NOTICE.md）；基线检查用的是本仓这份副本，"
+    "走本脚本 drift_lines（make baseline-check / make test，--check 只比对不写盘），"
+    "逐文件按相对键**严格相等**比对：file_lines / funcs / wide_except 与 debt_totals 任一变化都红，变好也红。"
     "数字全部由本脚本测量产出，禁手改。"
 )
 
