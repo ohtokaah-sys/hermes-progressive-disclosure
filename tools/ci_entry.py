@@ -12,7 +12,7 @@
     python3 tools/ci_entry.py --list           # 列出可跑的步名：一行一个、无装饰（步名即 --only 的输入）
     python3 tools/ci_entry.py --help           # 步 → 命令 的对照表在这里（信息不丢，只是不进 --list）
 
-输出契约（迭代11，三仓一致，改它=改口径）：
+输出契约（迭代11：三条共用契约——JSON 单对象 / 小写三态 / 非法值→非零，改它=改口径）：
   * `--json` 的 `status` **只允许**小写 `"pass" | "fail" | "skip"`。所有记录（子进程步 / 前置检查
     步 / `--only` 的 skip 行）都在 `emit()` 过同一道 `LEGAL_STATUS` 校验；出现集合外的值
     ⇒ 进程非 0（2），stderr 明确报「非法 status」，且不再往 stdout 吐半截 JSON。
