@@ -3,7 +3,7 @@
 
 ## 1) tools/quality_selfcheck.py —— vendored，**已修改**
 
-来源：本机工作区工具 `DSH_kaah/xq_monitor/xd_audit/quality_selfcheck.py`
+来源：本机工作区内部工具 `quality_selfcheck.py`（工作区路径不公开）
 （取用时 310 行 / 16030 字节。它不是 qing-plugins 仓的文件——同权利人内部工具，上游为工作区，
 工作区里没有 LICENSE；qing-plugins 那边只有 quality_checks.py、quality_thresholds.json、quality_baseline.json。）
 
@@ -15,9 +15,9 @@
 2. `DEFAULT_ROOTS`：由写死的组内目录绝对路径（`["/home/<user>/<组内目录>"]`）改为 `["."]`
 3. `DEFAULT_THRESHOLDS`：由写死的绝对路径（`"/home/<user>/<…>/qing-plugins/tools/quality_thresholds.json"`）
    改为 `os.path.join(os.path.dirname(os.path.abspath(__file__)), "quality_thresholds.json")`
-4. 第 4 行注释两处改写：「（2026-12-11 小D 授权，改动须过评审）」→「（2026-12-11 本仓维护口径，改动须过评审）」；
+4. 第 4 行注释两处改写：「（2026-12-11 授权人已隐去，改动须过评审）」→「（2026-12-11 本仓维护口径，改动须过评审）」；
    阈值来源「读 qing-plugins/tools/quality_thresholds.json」→「读**与本文件同目录**的 quality_thresholds.json」
-   （中性化：与 :20 的 `DEFAULT_THRESHOLDS` 实现一致，同时去掉「小D」指向，写法与 hq 仓对齐）
+   （中性化：与 :20 的 `DEFAULT_THRESHOLDS` 实现一致，同时去掉授权人指向，写法与 hq 仓对齐）
 
 为什么改上面这几处（含两处注释中性化）：公开仓不许留本机绝对路径（隐私闸 P1 判红），且 CI / 干净环境里没有那些目录。
 调用方（`tools/gen_quality_baseline.py`）本来就显式传 `--root`，改默认值不影响测量结果。
